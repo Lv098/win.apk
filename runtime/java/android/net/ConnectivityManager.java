@@ -575,6 +575,43 @@ public class ConnectivityManager {
      *  instance method here (ICCE at every app call). */
     @Deprecated public static Network getProcessDefaultNetwork() { return sBoundNetwork; }
 
+    /** AOSP (deprecated in API 21, and nothing since): no preference. */
+    @Deprecated public int getNetworkPreference() { return TYPE_NONE; }
+    @Deprecated public void setNetworkPreference(int preference) {}
+
+    public static final int MULTIPATH_PREFERENCE_HANDOVER = 1;
+    public static final int MULTIPATH_PREFERENCE_RELIABILITY = 2;
+    public static final int MULTIPATH_PREFERENCE_PERFORMANCE = 4;
+
+    /** AOSP: anything goes on an unmetered network; on a metered one the device's own default, none. */
+    public int getMultipathPreference(Network network) {
+        NetworkCapabilities nc = getNetworkCapabilities(network);
+        return nc != null && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                ? MULTIPATH_PREFERENCE_HANDOVER | MULTIPATH_PREFERENCE_RELIABILITY | MULTIPATH_PREFERENCE_PERFORMANCE
+                : 0;
+    }
+
+    /** AOSP answers the app of the active VPN only, and INVALID_UID to any other. */
+    public int getConnectionOwnerUid(int protocol, java.net.InetSocketAddress local,
+            java.net.InetSocketAddress remote) {
+        return -1;
+    }
+
+    /** AOSP: null while the device has no network watchlist. */
+    public byte[] getNetworkWatchlistConfigHash() { return null; }
+
+    /** AOSP: a keepalive its network does not offer fails at its start, told to the callback. */
+    public SocketKeepalive createSocketKeepalive(Network network, IpSecManager.UdpEncapsulationSocket socket,
+            java.net.InetAddress source, java.net.InetAddress destination, java.util.concurrent.Executor executor,
+            SocketKeepalive.Callback callback) {
+        return new SocketKeepalive() {
+            @Override public void start(int intervalSec) {
+                executor.execute(() -> callback.onError(SocketKeepalive.ERROR_UNSUPPORTED));
+            }
+            @Override public void start(int intervalSec, int flags, Network underpinnedNetwork) { start(intervalSec); }
+        };
+    }
+
     /** AOSP getRestrictBackgroundStatus(): the Data Saver state for this app.
      *  macOS has no Data Saver, so background data is never restricted ->
      *  DISABLED. Apps check this before deferring background downloads. */

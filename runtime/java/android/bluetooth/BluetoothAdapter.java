@@ -145,6 +145,11 @@ public class BluetoothAdapter {
         return new BluetoothDevice(address);
     }
 
+    /** AOSP (API 33): an LE device by its address and the address's type. */
+    public BluetoothDevice getRemoteLeDevice(String address, int addressType) {
+        return new BluetoothDevice(address, addressType);
+    }
+
     public BluetoothDevice getRemoteDevice(byte[] address) {
         if (address == null || address.length != 6) {
             throw new IllegalArgumentException("Bluetooth address must have 6 bytes");
@@ -246,6 +251,24 @@ public class BluetoothAdapter {
     public interface LeScanCallback {
         void onLeScan(BluetoothDevice device, int rssi, byte[] scanRecord);
     }
+
+    // LE Audio: Windows plays to such a device itself, and offers an app none of it.
+    public int isLeAudioSupported() { return leFeatureAbsent(); }
+    public int isLeAudioBroadcastSourceSupported() { return leFeatureAbsent(); }
+    public int isLeAudioBroadcastAssistantSupported() { return leFeatureAbsent(); }
+    private int leFeatureAbsent() {
+        return isEnabled() ? BluetoothStatusCodes.FEATURE_NOT_SUPPORTED
+                : BluetoothStatusCodes.ERROR_BLUETOOTH_NOT_ENABLED;
+    }
+
+    /** AOSP: one, unless the device says it plays to more. */
+    public int getMaxConnectedAudioDevices() { return isEnabled() ? 1 : -1; }
+
+    /** AOSP: null while the adapter is off; its default is two minutes. */
+    public java.time.Duration getDiscoverableTimeout() {
+        return isEnabled() ? java.time.Duration.ofSeconds(120) : null;
+    }
+
     public boolean isLe2MPhySupported() { return false; }
     public boolean isLeCodedPhySupported() { return false; }
     public boolean isOffloadedFilteringSupported() { return false; }

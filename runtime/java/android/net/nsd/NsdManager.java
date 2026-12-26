@@ -42,6 +42,7 @@
 package android.net.nsd;
 
 import android.content.Context;
+import java.util.concurrent.Executor;
 
 public final class NsdManager {
 
@@ -49,6 +50,8 @@ public final class NsdManager {
     public static final int FAILURE_INTERNAL_ERROR        = 0;
     public static final int FAILURE_ALREADY_ACTIVE        = 3;
     public static final int FAILURE_MAX_LIMIT             = 4;
+    public static final int FAILURE_OPERATION_NOT_RUNNING = 5;
+    public static final int FAILURE_BAD_PARAMETERS        = 6;
 
     /** AOSP NsdManager.RegistrationListener. */
     public interface RegistrationListener {
@@ -70,6 +73,8 @@ public final class NsdManager {
     public interface ResolveListener {
         void onResolveFailed(NsdServiceInfo serviceInfo, int errorCode);
         void onServiceResolved(NsdServiceInfo serviceInfo);
+        default void onResolutionStopped(NsdServiceInfo serviceInfo) {}
+        default void onStopResolutionFailed(NsdServiceInfo serviceInfo, int errorCode) {}
     }
 
     /** AOSP NsdManager.ServiceInfoCallback (API 34): a resolved service's updates. Play services
@@ -147,6 +152,11 @@ public final class NsdManager {
         if (protocolType != PROTOCOL_DNS_SD) throw new IllegalArgumentException("Unsupported protocol");
     }
 
+    private static void checkExecutor(Executor executor) {
+        // AOSP: checkExecutor.
+        if (executor == null) throw new IllegalArgumentException("executor cannot be null");
+    }
+
     private static void checkListener(Object listener) {
         // AOSP: checkListener.
         if (listener == null) throw new IllegalArgumentException("listener cannot be null");
@@ -180,25 +190,54 @@ public final class NsdManager {
     private static final class Registered {
         final long handle;
         final NsdServiceInfo info;
+        final Executor executor;
 
-        Registered(long handle, NsdServiceInfo info) {
+        Registered(long handle, NsdServiceInfo info, Executor executor) {
             this.handle = handle;
             this.info = info;
+            this.executor = executor;
         }
     }
 
     /** A running discovery. */
     private static final class Discovery {
         final String type, bare;
-        final DiscoveryListener listener;
+        final Executor executor;
+        final android.net.NetworkRequest request;  // null: on any network
         volatile boolean stopped;
         final java.util.Map<String, Integer> misses = new java.util.HashMap<>();
 
-        Discovery(String type, DiscoveryListener listener) {
+        Discovery(String type, Executor executor, android.net.NetworkRequest request) {
             this.type = type;
             this.bare = bareType(type);
-            this.listener = listener;
+            this.executor = executor;
+            this.request = request;
         }
+
+        /** Whether the host is on a network the discovery is for. */
+        boolean onItsNetwork() {
+            if (request == null) return true;
+            android.net.ConnectivityManager cm = new android.net.ConnectivityManager();
+            android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
+            return nc != null && android.net.ConnectivityManager.satisfies(request, nc);
+        }
+    }
+
+    /** A resolve under way. */
+    private static final class Resolving {
+        final NsdServiceInfo info;
+        final Executor executor;
+
+        Resolving(NsdServiceInfo info, Executor executor) {
+            this.info = info;
+            this.executor = executor;
+        }
+    }
+
+    /** From the manager's thread to the caller's executor, as AOSP's callbacks go (Runnable::run, the
+     *  manager's thread itself, for the calls that name none). */
+    private static void tell(Executor executor, Runnable callback) {
+        handler().post(() -> executor.execute(callback));
     }
 
     private static final java.util.Map<Object, Object> sActive =
@@ -212,8 +251,13 @@ public final class NsdManager {
         }
     }
 
-    public void registerService(final NsdServiceInfo serviceInfo, int protocolType,
+    public void registerService(NsdServiceInfo serviceInfo, int protocolType, RegistrationListener listener) {
+        registerService(serviceInfo, protocolType, Runnable::run, listener);
+    }
+
+    public void registerService(final NsdServiceInfo serviceInfo, int protocolType, final Executor executor,
             final RegistrationListener listener) {
+        checkExecutor(executor);
         checkListener(listener);
         checkProtocol(protocolType);
         if (serviceInfo == null || android.text.TextUtils.isEmpty(serviceInfo.getServiceName())
@@ -237,16 +281,16 @@ public final class NsdManager {
             handler().post(() -> {
                 if (handle == 0) {
                     sActive.remove(listener);
-                    listener.onRegistrationFailed(serviceInfo, FAILURE_INTERNAL_ERROR);
+                    executor.execute(() -> listener.onRegistrationFailed(serviceInfo, FAILURE_INTERNAL_ERROR));
                     return;
                 }
-                sActive.put(listener, new Registered(handle, serviceInfo));
+                sActive.put(listener, new Registered(handle, serviceInfo, executor));
                 // AOSP hands back the name the responder took (renamed on a conflict).
                 if (registered[0] != null) {
                     String name = instanceName(registered[0], bare);
                     if (name != null) serviceInfo.setServiceName(name);
                 }
-                listener.onServiceRegistered(serviceInfo);
+                executor.execute(() -> listener.onServiceRegistered(serviceInfo));
             });
         });
     }
@@ -260,27 +304,47 @@ public final class NsdManager {
         Registered r = (Registered) what;
         sWork.execute(() -> {
             sBackend.unregister(r.handle);
-            handler().post(() -> listener.onServiceUnregistered(r.info));
+            tell(r.executor, () -> listener.onServiceUnregistered(r.info));
         });
     }
 
-    public void discoverServices(final String serviceType, int protocolType, final DiscoveryListener listener) {
+    public void discoverServices(String serviceType, int protocolType, DiscoveryListener listener) {
+        discover(serviceType, protocolType, null, Runnable::run, listener);
+    }
+
+    /** On one network (null: any): the PC has one that answers, its default. */
+    public void discoverServices(String serviceType, int protocolType, android.net.Network network,
+            Executor executor, DiscoveryListener listener) {
+        discover(serviceType, protocolType, null, executor, listener);
+    }
+
+    /** On the networks a request matches, as they come and go. */
+    public void discoverServices(String serviceType, int protocolType, android.net.NetworkRequest networkRequest,
+            Executor executor, DiscoveryListener listener) {
+        java.util.Objects.requireNonNull(networkRequest, "NetworkRequest cannot be null");
+        discover(serviceType, protocolType, networkRequest, executor, listener);
+    }
+
+    private void discover(final String serviceType, int protocolType, android.net.NetworkRequest request,
+            Executor executor, final DiscoveryListener listener) {
+        checkExecutor(executor);
         checkListener(listener);
         checkProtocol(protocolType);
         if (android.text.TextUtils.isEmpty(serviceType)) throw new IllegalArgumentException("Service type cannot be empty");
-        final Discovery d = new Discovery(serviceType, listener);
+        final Discovery d = new Discovery(serviceType, executor, request);
         claim(listener, d);
         if (!sBackend.available()) {
             handler().post(() -> {
                 sActive.remove(listener);
-                listener.onStartDiscoveryFailed(serviceType, FAILURE_INTERNAL_ERROR);
+                executor.execute(() -> listener.onStartDiscoveryFailed(serviceType, FAILURE_INTERNAL_ERROR));
             });
             return;
         }
-        handler().post(() -> listener.onDiscoveryStarted(serviceType));
+        tell(executor, () -> listener.onDiscoveryStarted(serviceType));
         sWork.execute(() -> {
             while (!d.stopped) {
-                String[] names = sBackend.browse(d.bare + ".local", sBrowseMs);
+                boolean on = d.onItsNetwork();
+                String[] names = on ? sBackend.browse(d.bare + ".local", sBrowseMs) : null;
                 if (d.stopped) break;
                 java.util.Set<String> seen = new java.util.LinkedHashSet<>();
                 if (names != null) {
@@ -298,12 +362,12 @@ public final class NsdManager {
                     java.util.Map.Entry<String, Integer> e = it.next();
                     if (seen.contains(e.getKey())) continue;
                     e.setValue(e.getValue() + 1);
-                    if (e.getValue() >= sMissesToLose) {
+                    if (!on || e.getValue() >= sMissesToLose) {
                         lost.add(e.getKey());
                         it.remove();
                     }
                 }
-                handler().post(() -> {
+                if (!found.isEmpty() || !lost.isEmpty()) tell(d.executor, () -> {
                     if (d.stopped) return;
                     for (String name : found) listener.onServiceFound(info(name, d.bare));
                     for (String name : lost) listener.onServiceLost(info(name, d.bare));
@@ -331,7 +395,7 @@ public final class NsdManager {
         if (!(what instanceof Discovery)) return;
         Discovery d = (Discovery) what;
         d.stopped = true;
-        handler().post(() -> listener.onDiscoveryStopped(d.type));
+        tell(d.executor, () -> listener.onDiscoveryStopped(d.type));
     }
 
     /** AOSP registerServiceInfoCallback (API 34): the service resolved, its updates delivered on the
@@ -360,17 +424,38 @@ public final class NsdManager {
         handler().post(listener::onServiceInfoCallbackUnregistered);
     }
 
-    public void resolveService(final NsdServiceInfo serviceInfo, final ResolveListener listener) {
+    public void resolveService(NsdServiceInfo serviceInfo, ResolveListener listener) {
+        resolveService(serviceInfo, Runnable::run, listener);
+    }
+
+    /** Ends a resolve (API 34): onResolutionStopped, and no answer after it. One that has ended already is
+     *  ignored, as in unregisterService. */
+    public void stopServiceResolution(ResolveListener listener) {
+        checkListener(listener);
+        synchronized (sActive) {
+            if (!(sActive.get(listener) instanceof Resolving)) return;
+            Resolving r = (Resolving) sActive.remove(listener);
+            tell(r.executor, () -> listener.onResolutionStopped(r.info));
+        }
+    }
+
+    public void resolveService(final NsdServiceInfo serviceInfo, final Executor executor,
+            final ResolveListener listener) {
+        checkExecutor(executor);
         checkListener(listener);
         if (serviceInfo == null || android.text.TextUtils.isEmpty(serviceInfo.getServiceName())
                 || android.text.TextUtils.isEmpty(serviceInfo.getServiceType())) {
             throw new IllegalArgumentException("Service name or type cannot be empty");
         }
-        claim(listener, serviceInfo);
+        final Resolving resolving = new Resolving(serviceInfo, executor);
+        claim(listener, resolving);
         sWork.execute(() -> {
             NsdServiceInfo got = resolveNow(serviceInfo);
-            handler().post(() -> {
-                sActive.remove(listener);
+            tell(executor, () -> {
+                synchronized (sActive) {
+                    if (sActive.get(listener) != resolving) return;  // stopped meanwhile
+                    sActive.remove(listener);
+                }
                 if (got == null) listener.onResolveFailed(serviceInfo, FAILURE_INTERNAL_ERROR);
                 else listener.onServiceResolved(got);
             });

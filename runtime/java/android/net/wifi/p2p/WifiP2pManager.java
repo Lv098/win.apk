@@ -146,6 +146,14 @@ public class WifiP2pManager {
         void onNetworkInfoAvailable(android.net.NetworkInfo networkInfo);
     }
 
+    public interface P2pStateListener {
+        void onP2pStateAvailable(int state);
+    }
+
+    public interface DiscoveryStateListener {
+        void onDiscoveryStateAvailable(int state);
+    }
+
     /** AOSP (API 33): an app that answers P2P connection requests of a peer in
      *  the system's place hears of them through this. */
     public interface ExternalApproverRequestListener {
@@ -305,6 +313,70 @@ public class WifiP2pManager {
     public void requestDeviceInfo(Channel c, DeviceInfoListener listener) {
         if (listener == null) return;
         deliver(c, () -> listener.onDeviceInfoAvailable(null));
+    }
+
+    public void requestP2pState(Channel c, P2pStateListener listener) {
+        if (listener == null) throw new IllegalArgumentException("This listener cannot be null.");
+        deliver(c, () -> listener.onP2pStateAvailable(WIFI_P2P_STATE_DISABLED));
+    }
+
+    public void requestDiscoveryState(Channel c, DiscoveryStateListener listener) {
+        if (listener == null) throw new IllegalArgumentException("This listener cannot be null.");
+        deliver(c, () -> listener.onDiscoveryStateAvailable(WIFI_P2P_DISCOVERY_STOPPED));
+    }
+
+    public static final int WIFI_P2P_LISTEN_STOPPED = 1;
+    public static final int WIFI_P2P_LISTEN_STARTED = 2;
+
+    public void getListenState(Channel c, java.util.concurrent.Executor executor,
+            java.util.function.Consumer<Integer> resultsCallback) {
+        java.util.Objects.requireNonNull(c, "channel cannot be null and needs to be initialized)");
+        java.util.Objects.requireNonNull(executor, "executor cannot be null");
+        java.util.Objects.requireNonNull(resultsCallback, "resultsCallback cannot be null");
+        deliver(c, () -> executor.execute(() -> resultsCallback.accept(WIFI_P2P_LISTEN_STOPPED)));
+    }
+
+    // What the radio can do, and the calls AOSP refuses with an exception on one that cannot.
+    public boolean isSetVendorElementsSupported() { return false; }
+    public boolean isChannelConstrainedDiscoverySupported() { return false; }
+    public boolean isGroupClientRemovalSupported() { return false; }
+    public boolean isGroupOwnerIPv6LinkLocalAddressProvided() { return false; }
+    public static int getP2pMaxAllowedVendorElementsLengthBytes() { return 512; }
+
+    public void discoverPeersOnSocialChannels(Channel c, ActionListener listener) {
+        throw new UnsupportedOperationException();
+    }
+
+    public void discoverPeersOnSpecificFrequency(Channel c, int frequencyMhz, ActionListener listener) {
+        throw new UnsupportedOperationException();
+    }
+
+    public void removeClient(Channel c, android.net.MacAddress peerAddress, ActionListener listener) {
+        throw new UnsupportedOperationException();
+    }
+
+    public void setVendorElements(Channel c, java.util.List<android.net.wifi.ScanResult.InformationElement> elements,
+            ActionListener listener) {
+        throw new UnsupportedOperationException();
+    }
+
+    public void startListening(Channel c, ActionListener listener) { failAction(c, listener); }
+    public void stopListening(Channel c, ActionListener listener) { failAction(c, listener); }
+    public void setWfdInfo(Channel c, WifiP2pWfdInfo wfdInfo, ActionListener listener) { failAction(c, listener); }
+
+    public void setConnectionRequestResult(Channel c, android.net.MacAddress deviceAddress, int result,
+            ActionListener listener) {
+        if (deviceAddress == null) throw new IllegalArgumentException("deviceAddress cannot be empty");
+        failAction(c, listener);
+    }
+
+    public void setConnectionRequestResult(Channel c, android.net.MacAddress deviceAddress, int result, String pin,
+            ActionListener listener) {
+        if (deviceAddress == null) throw new IllegalArgumentException("deviceAddress cannot be empty");
+        if (result == CONNECTION_REQUEST_ACCEPT && android.text.TextUtils.isEmpty(pin)) {
+            throw new IllegalArgumentException("PIN cannot be empty for accepting a request");
+        }
+        failAction(c, listener);
     }
 
     private static void failAction(Channel c, ActionListener listener) {

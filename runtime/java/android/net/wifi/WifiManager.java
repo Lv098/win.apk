@@ -133,9 +133,7 @@ public class WifiManager {
                     break;
                 }
                 case com.macapk.loader.HostRadios.WIFI_EVENT_SCAN: {
-                    android.content.Intent i = new android.content.Intent(SCAN_RESULTS_AVAILABLE_ACTION);
-                    i.putExtra(EXTRA_RESULTS_UPDATED, true);
-                    ctx.sendBroadcast(i);
+                    scanResultsAvailable(ctx);
                     break;
                 }
                 default:
@@ -260,9 +258,7 @@ public class WifiManager {
                 Thread.sleep(4000L);
                 android.content.Context ctx = android.app.ActivityThread.currentApplication();
                 if (ctx == null) return;
-                android.content.Intent i = new android.content.Intent(SCAN_RESULTS_AVAILABLE_ACTION);
-                i.putExtra(EXTRA_RESULTS_UPDATED, true);
-                ctx.sendBroadcast(i);
+                scanResultsAvailable(ctx);
             } catch (Throwable ignored) {
             }
         }, "wifi-scan-results");
@@ -563,31 +559,381 @@ public class WifiManager {
     public boolean  isP2pSupported()          { return false; }
     public boolean  isScanAlwaysAvailable()   { return false; }
 
-    public WifiLock createWifiLock(int lockType, String tag) { return new WifiLock(); }
-    public WifiLock createWifiLock(String tag)               { return new WifiLock(); }
+    public WifiLock createWifiLock(int lockType, String tag) { return new WifiLock(tag); }
+    public WifiLock createWifiLock(String tag)               { return new WifiLock(tag); }
 
-    public MulticastLock createMulticastLock(String tag) { return new MulticastLock(); }
+    public MulticastLock createMulticastLock(String tag) { return new MulticastLock(tag); }
 
-    public static class WifiLock {
-        public void acquire() {}
-        public void release() {}
-        public boolean isHeld() { return false; }
-        public void setReferenceCounted(boolean on) {}
-        // AOSP: setWorkSource(android.os.WorkSource) -- verified against
-        // android-emulator/android-sdk/platforms/android-30/android.jar
-        // (`javap -p android.net.wifi.WifiManager$WifiLock`). Same
-        // descriptor-mismatch bug class as addNetwork/updateNetwork above: a
-        // guest's invokevirtual site carries the WorkSource descriptor and
-        // would NoSuchMethodError against the old Object-typed overload.
+    /** AOSP's bookkeeping of its two locks: counted unless setReferenceCounted(false), held from the first
+     *  acquire to the last release, and a release too many throws. There is nothing under it: Windows
+     *  keeps the radio awake, and multicast reaches an app without a lock. */
+    private static final class LockState {
+        private final String mName, mTag;
+        private int mRefCount;
+        private boolean mRefCounted = true;
+        private boolean mHeld;
+
+        LockState(String name, String tag) {
+            mName = name;
+            mTag = tag;
+        }
+
+        synchronized void acquire() {
+            if (mRefCounted ? ++mRefCount == 1 : !mHeld) mHeld = true;
+        }
+
+        synchronized void release() {
+            if (mRefCounted ? --mRefCount == 0 : mHeld) mHeld = false;
+            if (mRefCount < 0) throw new RuntimeException(mName + " under-locked " + mTag);
+        }
+
+        synchronized void setReferenceCounted(boolean on) { mRefCounted = on; }
+        synchronized boolean isHeld() { return mHeld; }
+
+        synchronized String describe(Object lock) {
+            return mName + "{ " + Integer.toHexString(System.identityHashCode(lock)) + "; " + (mHeld ? "held; " : "")
+                    + (mRefCounted ? "refcounted: refcount = " + mRefCount : "not refcounted") + " }";
+        }
+    }
+
+    public class WifiLock {
+        private final LockState mState;
+        private WifiLock(String tag) { mState = new LockState("WifiLock", tag); }
+        public void acquire() { mState.acquire(); }
+        public void release() { mState.release(); }
+        public boolean isHeld() { return mState.isHeld(); }
+        public void setReferenceCounted(boolean refCounted) { mState.setReferenceCounted(refCounted); }
         public void setWorkSource(WorkSource ws) {}
+        @Override public String toString() { return mState.describe(this); }
     }
 
-    public static class MulticastLock {
-        public void acquire() {}
-        public void release() {}
-        public boolean isHeld() { return false; }
-        public void setReferenceCounted(boolean on) {}
+    public class MulticastLock {
+        private final LockState mState;
+        private MulticastLock(String tag) { mState = new LockState("MulticastLock", tag); }
+        public void acquire() { mState.acquire(); }
+        public void release() { mState.release(); }
+        public boolean isHeld() { return mState.isHeld(); }
+        public void setReferenceCounted(boolean refCounted) { mState.setReferenceCounted(refCounted); }
+        @Override public String toString() { return mState.describe(this); }
     }
+
+    // ---- callbacks of scans, of the radio's restarts and of failed joins ------
+
+    /** AOSP (API 30): told each time a scan's results are in, with the broadcast. */
+    public abstract static class ScanResultsCallback {
+        public ScanResultsCallback() {}
+        public abstract void onScanResultsAvailable();
+    }
+
+    private static final Map<ScanResultsCallback, Executor> sScanCallbacks = new java.util.IdentityHashMap<>();
+
+    public void registerScanResultsCallback(Executor executor, ScanResultsCallback callback) {
+        if (executor == null) throw new IllegalArgumentException("executor cannot be null");
+        if (callback == null) throw new IllegalArgumentException("callback cannot be null");
+        synchronized (sScanCallbacks) { sScanCallbacks.put(callback, executor); }
+    }
+
+    public void unregisterScanResultsCallback(ScanResultsCallback callback) {
+        if (callback == null) throw new IllegalArgumentException("callback cannot be null");
+        synchronized (sScanCallbacks) { sScanCallbacks.remove(callback); }
+    }
+
+    /** A scan finished: the callbacks, then the broadcast. */
+    private static void scanResultsAvailable(android.content.Context ctx) {
+        Map<ScanResultsCallback, Executor> callbacks;
+        synchronized (sScanCallbacks) { callbacks = new java.util.IdentityHashMap<>(sScanCallbacks); }
+        for (Map.Entry<ScanResultsCallback, Executor> e : callbacks.entrySet()) {
+            try {
+                e.getValue().execute(e.getKey()::onScanResultsAvailable);
+            } catch (RuntimeException t) {
+                android.util.Log.w("WifiManager", "scan results not delivered", t);
+            }
+        }
+        android.content.Intent i = new android.content.Intent(SCAN_RESULTS_AVAILABLE_ACTION);
+        i.putExtra(EXTRA_RESULTS_UPDATED, true);
+        ctx.sendBroadcast(i);
+    }
+
+    /** AOSP (API 30): the Wi-Fi subsystem restarting after a failure, which Windows does not report. */
+    public abstract static class SubsystemRestartTrackingCallback {
+        public SubsystemRestartTrackingCallback() {}
+        public abstract void onSubsystemRestarting();
+        public abstract void onSubsystemRestarted();
+    }
+
+    public void registerSubsystemRestartTrackingCallback(Executor executor,
+            SubsystemRestartTrackingCallback callback) {
+        if (executor == null) throw new IllegalArgumentException("executor must not be null");
+        if (callback == null) throw new IllegalArgumentException("callback must not be null");
+    }
+
+    public void unregisterSubsystemRestartTrackingCallback(SubsystemRestartTrackingCallback callback) {
+        if (callback == null) throw new IllegalArgumentException("callback must not be null");
+    }
+
+    public static final int STATUS_LOCAL_ONLY_CONNECTION_FAILURE_UNKNOWN = 0;
+    public static final int STATUS_LOCAL_ONLY_CONNECTION_FAILURE_ASSOCIATION = 1;
+    public static final int STATUS_LOCAL_ONLY_CONNECTION_FAILURE_AUTHENTICATION = 2;
+    public static final int STATUS_LOCAL_ONLY_CONNECTION_FAILURE_IP_PROVISIONING = 3;
+    public static final int STATUS_LOCAL_ONLY_CONNECTION_FAILURE_NOT_FOUND = 4;
+    public static final int STATUS_LOCAL_ONLY_CONNECTION_FAILURE_NO_RESPONSE = 5;
+
+    /** AOSP (API 34): why the network of a WifiNetworkSpecifier, which the user approved, was not joined. */
+    public interface LocalOnlyConnectionFailureListener {
+        void onConnectionFailed(WifiNetworkSpecifier wifiNetworkSpecifier, int failureReason);
+    }
+
+    private static final Map<LocalOnlyConnectionFailureListener, Executor> sJoinFailureListeners =
+            new java.util.IdentityHashMap<>();
+
+    public void addLocalOnlyConnectionFailureListener(Executor executor,
+            LocalOnlyConnectionFailureListener listener) {
+        if (listener == null) throw new IllegalArgumentException("Listener cannot be null");
+        if (executor == null) throw new IllegalArgumentException("Executor cannot be null");
+        synchronized (sJoinFailureListeners) { sJoinFailureListeners.putIfAbsent(listener, executor); }
+    }
+
+    public void removeLocalOnlyConnectionFailureListener(LocalOnlyConnectionFailureListener listener) {
+        if (listener == null) throw new IllegalArgumentException("Listener cannot be null");
+        synchronized (sJoinFailureListeners) { sJoinFailureListeners.remove(listener); }
+    }
+
+    /** Not AOSP API: a WifiNetworkSpecifier's join ended with one of HostWifiConnection's outcomes
+     *  (android.net.WifiNetworkRequests). Windows does not tell a wrong passphrase from a network out of
+     *  range, so a failed attempt is UNKNOWN. */
+    public static void localOnlyConnectionFailed(WifiNetworkSpecifier specifier, int outcome) {
+        final int reason;
+        switch (outcome) {
+            case com.macapk.loader.HostWifiConnection.REFUSED:
+                reason = STATUS_LOCAL_ONLY_CONNECTION_FAILURE_ASSOCIATION; break;
+            case com.macapk.loader.HostWifiConnection.TIMED_OUT:
+                reason = STATUS_LOCAL_ONLY_CONNECTION_FAILURE_NO_RESPONSE; break;
+            case com.macapk.loader.HostWifiConnection.NO_ADDRESS:
+                reason = STATUS_LOCAL_ONLY_CONNECTION_FAILURE_IP_PROVISIONING; break;
+            default:
+                reason = STATUS_LOCAL_ONLY_CONNECTION_FAILURE_UNKNOWN; break;
+        }
+        Map<LocalOnlyConnectionFailureListener, Executor> listeners;
+        synchronized (sJoinFailureListeners) { listeners = new java.util.IdentityHashMap<>(sJoinFailureListeners); }
+        for (Map.Entry<LocalOnlyConnectionFailureListener, Executor> e : listeners.entrySet()) {
+            e.getValue().execute(() -> e.getKey().onConnectionFailed(specifier, reason));
+        }
+    }
+
+    // ---- WPS, TDLS, Passpoint, interfaces, and what only the device's owner may do ---
+
+    /** AOSP (deprecated in API 28, and answered so since): WPS always fails. */
+    @Deprecated
+    public abstract static class WpsCallback {
+        public WpsCallback() {}
+        public abstract void onStarted(String pin);
+        public abstract void onSucceeded();
+        public abstract void onFailed(int reason);
+    }
+
+    private static final int WPS_ERROR = 0;  // AOSP's ActionListener ERROR
+
+    @Deprecated
+    public void startWps(WpsInfo config, WpsCallback listener) {
+        if (listener != null) listener.onFailed(WPS_ERROR);
+    }
+
+    @Deprecated
+    public void cancelWps(WpsCallback listener) {
+        if (listener != null) listener.onFailed(WPS_ERROR);
+    }
+
+    private static <T> void answer(Executor executor, java.util.function.Consumer<T> resultsCallback, T value) {
+        java.util.Objects.requireNonNull(executor, "executor cannot be null");
+        java.util.Objects.requireNonNull(resultsCallback, "resultsCallback cannot be null");
+        executor.execute(() -> resultsCallback.accept(value));
+    }
+
+    // TDLS, a direct link between two devices of one network: isTdlsSupported() is false, and a device
+    // without it opens none.
+    public void setTdlsEnabled(java.net.InetAddress remoteIPAddress, boolean enable) {}
+    public void setTdlsEnabledWithMacAddress(String remoteMacAddress, boolean enable) {}
+
+    public void setTdlsEnabled(java.net.InetAddress remoteIPAddress, boolean enable, Executor executor,
+            java.util.function.Consumer<Boolean> resultsCallback) {
+        java.util.Objects.requireNonNull(remoteIPAddress, "remote IP address cannot be null");
+        answer(executor, resultsCallback, false);
+    }
+
+    public void setTdlsEnabledWithMacAddress(String remoteMacAddress, boolean enable, Executor executor,
+            java.util.function.Consumer<Boolean> resultsCallback) {
+        java.util.Objects.requireNonNull(remoteMacAddress, "remote Mac address cannot be null");
+        answer(executor, resultsCallback, false);
+    }
+
+    public void isTdlsOperationCurrentlyAvailable(Executor executor,
+            java.util.function.Consumer<Boolean> resultsCallback) {
+        answer(executor, resultsCallback, false);
+    }
+
+    /** AOSP: -1 when the device does not say. */
+    public void getMaxSupportedConcurrentTdlsSessions(Executor executor,
+            java.util.function.Consumer<Integer> resultsCallback) {
+        answer(executor, resultsCallback, -1);
+    }
+
+    public void getNumberOfEnabledTdlsSessions(Executor executor,
+            java.util.function.Consumer<Integer> resultsCallback) {
+        answer(executor, resultsCallback, 0);
+    }
+
+    // Passpoint (Hotspot 2.0): Windows joins no network of an app's configuration, so none is taken; AOSP
+    // refuses a configuration with this exception.
+    public void addOrUpdatePasspointConfiguration(android.net.wifi.hotspot2.PasspointConfiguration config) {
+        throw new IllegalArgumentException();
+    }
+
+    @Deprecated
+    public void removePasspointConfiguration(String fqdn) { throw new IllegalArgumentException(); }
+
+    @Deprecated
+    public List<android.net.wifi.hotspot2.PasspointConfiguration> getPasspointConfigurations() {
+        return new ArrayList<>();
+    }
+
+    public boolean isWifiPasspointEnabled() { return false; }
+
+    public static final int WIFI_INTERFACE_TYPE_STA = 0;
+    public static final int WIFI_INTERFACE_TYPE_AP = 1;
+    public static final int WIFI_INTERFACE_TYPE_AWARE = 2;
+    public static final int WIFI_INTERFACE_TYPE_DIRECT = 3;
+
+    /** AOSP (API 33): an interface that would go for a new one, and the apps using it. */
+    public static class InterfaceCreationImpact {
+        private final int mInterfaceType;
+        private final java.util.Set<String> mPackages;
+
+        public InterfaceCreationImpact(int interfaceType, java.util.Set<String> packages) {
+            mInterfaceType = interfaceType;
+            mPackages = packages;
+        }
+
+        public int getInterfaceType() { return mInterfaceType; }
+        public java.util.Set<String> getPackages() { return mPackages; }
+        @Override public int hashCode() { return java.util.Objects.hash(mInterfaceType, mPackages); }
+
+        @Override public boolean equals(Object that) {
+            return that instanceof InterfaceCreationImpact
+                    && mInterfaceType == ((InterfaceCreationImpact) that).mInterfaceType
+                    && java.util.Objects.equals(mPackages, ((InterfaceCreationImpact) that).mPackages);
+        }
+    }
+
+    /** No interface beside the host's connection can be made. */
+    public void reportCreateInterfaceImpact(int interfaceType, boolean requireNewInterface, Executor executor,
+            java.util.function.BiConsumer<Boolean, java.util.Set<InterfaceCreationImpact>> resultCallback) {
+        java.util.Objects.requireNonNull(executor, "Non-null executor required");
+        java.util.Objects.requireNonNull(resultCallback, "Non-null resultCallback required");
+        if (interfaceType < WIFI_INTERFACE_TYPE_STA || interfaceType > WIFI_INTERFACE_TYPE_DIRECT) {
+            throw new IllegalArgumentException("Invalid interfaceType");
+        }
+        executor.execute(() -> resultCallback.accept(false, Collections.emptySet()));
+    }
+
+    /** AOSP (API 34): the network a device's owner added, or why it was not added. */
+    public static final class AddNetworkResult implements android.os.Parcelable {
+        public static final int STATUS_SUCCESS = 0;
+        public static final int STATUS_FAILURE_UNKNOWN = 1;
+        public static final int STATUS_NO_PERMISSION = 2;
+        public static final int STATUS_ADD_PASSPOINT_FAILURE = 3;
+        public static final int STATUS_ADD_WIFI_CONFIG_FAILURE = 4;
+        public static final int STATUS_INVALID_CONFIGURATION = 5;
+        public static final int STATUS_NO_PERMISSION_MODIFY_CONFIG = 6;
+        public static final int STATUS_NO_PERMISSION_MODIFY_PROXY_SETTING = 7;
+        public static final int STATUS_NO_PERMISSION_MODIFY_MAC_RANDOMIZATION = 8;
+        public static final int STATUS_FAILURE_UPDATE_NETWORK_KEYS = 9;
+        public static final int STATUS_INVALID_CONFIGURATION_ENTERPRISE = 10;
+
+        public final int statusCode;
+        public final int networkId;
+
+        public AddNetworkResult(int statusCode, int networkId) {
+            this.statusCode = statusCode;
+            this.networkId = networkId;
+        }
+
+        @Override public int describeContents() { return 0; }
+        @Override public void writeToParcel(android.os.Parcel dest, int flags) {
+            dest.writeInt(statusCode);
+            dest.writeInt(networkId);
+        }
+
+        public static final android.os.Parcelable.Creator<AddNetworkResult> CREATOR =
+                new android.os.Parcelable.Creator<AddNetworkResult>() {
+                    @Override public AddNetworkResult createFromParcel(android.os.Parcel in) {
+                        return new AddNetworkResult(in.readInt(), in.readInt());
+                    }
+                    @Override public AddNetworkResult[] newArray(int size) { return new AddNetworkResult[size]; }
+                };
+    }
+
+    /** The Wi-Fi service's answer to an app that is neither the device's owner nor the system. */
+    private static SecurityException notPrivileged(String what) {
+        return new SecurityException(what + ": the caller is not a device owner, a profile owner or a system app");
+    }
+
+    public AddNetworkResult addNetworkPrivileged(WifiConfiguration config) {
+        if (config == null) throw new IllegalArgumentException("config cannot be null");
+        throw notPrivileged("addNetworkPrivileged");
+    }
+
+    public List<WifiConfiguration> getCallerConfiguredNetworks() {
+        throw notPrivileged("getCallerConfiguredNetworks");
+    }
+
+    public boolean removeNonCallerConfiguredNetworks() {
+        throw notPrivileged("removeNonCallerConfiguredNetworks");
+    }
+
+    public void allowAutojoinGlobal(boolean allowAutojoin) { throw notPrivileged("allowAutojoinGlobal"); }
+
+    public void queryAutojoinGlobal(Executor executor, java.util.function.Consumer<Boolean> resultsCallback) {
+        java.util.Objects.requireNonNull(executor, "executor cannot be null");
+        java.util.Objects.requireNonNull(resultsCallback, "resultsCallback cannot be null");
+        throw notPrivileged("queryAutojoinGlobal");
+    }
+
+    public void flushPasspointAnqpCache() { throw notPrivileged("flushPasspointAnqpCache"); }
+
+    /** AOSP throws this where the driver does not report its channels; Windows' does not to an app. */
+    public List<WifiAvailableChannel> getAllowedChannels(int band, int mode) {
+        throw new UnsupportedOperationException();
+    }
+
+    public List<WifiAvailableChannel> getUsableChannels(int band, int mode) {
+        throw new UnsupportedOperationException();
+    }
+
+    /** AOSP (API 34): how many access points the last scan saw on each channel, by frequency. */
+    public void getChannelData(Executor executor, java.util.function.Consumer<List<android.os.Bundle>> resultsCallback) {
+        Map<Integer, Integer> counts = new java.util.TreeMap<>();
+        for (ScanResult r : getScanResults()) counts.merge(r.frequency, 1, Integer::sum);
+        List<android.os.Bundle> out = new ArrayList<>();
+        for (Map.Entry<Integer, Integer> e : counts.entrySet()) {
+            android.os.Bundle b = new android.os.Bundle();
+            b.putInt("CHANNEL_DATA_KEY_FREQUENCY_MHZ", e.getKey());
+            b.putInt("CHANNEL_DATA_KEY_NUM_AP", e.getValue());
+            out.add(b);
+        }
+        answer(executor, resultsCallback, out);
+    }
+
+    /** No hotspot starts here (startLocalOnlyHotspot), so no configuration of one is supported. */
+    public boolean validateSoftApConfiguration(SoftApConfiguration config) {
+        if (config == null) throw new IllegalArgumentException("config is null");
+        return false;
+    }
+
+    /** AOSP: on until the user turns it off for the subscription. */
+    public boolean isCarrierNetworkOffloadEnabled(int subscriptionId, boolean merged) { return true; }
+
+    /** AOSP: the order of two signals, the stronger one greater. */
+    public static int compareSignalLevel(int rssiA, int rssiB) { return rssiA - rssiB; }
 
     /** AOSP calculateSignalLevel(int) (API 30): the level on the device's own
      *  scale, 0..getMaxSignalLevel(), which is AOSP's default of 4. */
@@ -614,10 +960,11 @@ public class WifiManager {
     }
 
     /** AOSP WifiManager.LocalOnlyHotspotReservation: what onStarted hands over. None is made here (no
-     *  hotspot starts), so it has only the members that need no SoftApConfiguration. */
+     *  hotspot starts). */
     public class LocalOnlyHotspotReservation implements AutoCloseable {
         LocalOnlyHotspotReservation() {}
         public WifiConfiguration getWifiConfiguration() { return null; }
+        public SoftApConfiguration getSoftApConfiguration() { return null; }
         @Override public void close() {}
     }
 
@@ -674,6 +1021,18 @@ public class WifiManager {
     public boolean isStaBridgedApConcurrencySupported() { return false; }
     public boolean isBridgedApConcurrencySupported() { return false; }
     public boolean isStaConcurrencyForMultiInternetSupported() { return false; }
+    public boolean isEasyConnectDppAkmSupported() { return false; }
+    public boolean isEasyConnectEnrolleeResponderModeSupported() { return false; }
+    public boolean isTrustOnFirstUseSupported() { return false; }
+    public boolean isWpa3SaeH2eSupported() { return false; }
+    public boolean isWpa3SaePublicKeySupported() { return false; }
+    /** AOSP: WIFI_MULTI_INTERNET_MODE_DISABLED. */
+    public int getStaConcurrencyForMultiInternetMode() { return 0; }
+    /** Up to 802.11ac, which goes with the two bands claimed above; the host does not say more. */
+    public boolean isWifiStandardSupported(int standard) {
+        return standard == ScanResult.WIFI_STANDARD_LEGACY || standard == ScanResult.WIFI_STANDARD_11N
+                || standard == ScanResult.WIFI_STANDARD_11AC;
+    }
     public boolean isScanThrottleEnabled() { return true; }
     public boolean isAutoWakeupEnabled() { return false; }
     /** AOSP getMaxNumberOfChannelsPerNetworkSpecifierRequest() (API 34): 0 where the feature is absent. */

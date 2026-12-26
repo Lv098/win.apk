@@ -68,6 +68,9 @@ public final class WifiConnections {
 
         void onUnavailable();
 
+        /** The approved network was not joined: one of HostWifiConnection's outcomes; onUnavailable follows. */
+        default void onJoinFailed(int outcome) {}
+
         void onLost();
     }
 
@@ -204,6 +207,7 @@ public final class WifiConnections {
         }
         if (rc != HostWifiConnection.CONNECTED) {
             NativeLog.w(TAG, "could not join " + t + ": " + outcome(rc));
+            if (!r.released) r.listener.onJoinFailed(rc);
             end(r, false);
             return;
         }

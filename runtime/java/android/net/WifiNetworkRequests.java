@@ -92,6 +92,9 @@ final class WifiNetworkRequests {
         e.request = WifiConnections.start(matcherOf(spec), timeoutMs, new WifiConnections.Listener() {
             @Override public void onConnected(WifiConnections.Target t) { available(e); }
             @Override public void onUnavailable() { unavailable(e); }
+            @Override public void onJoinFailed(int outcome) {
+                WifiManager.localOnlyConnectionFailed(spec, outcome);
+            }
             @Override public void onLost() { lost(e); }
         });
         if (e.released) WifiConnections.release(e.request);

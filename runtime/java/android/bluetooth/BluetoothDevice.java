@@ -117,10 +117,22 @@ public class BluetoothDevice implements Parcelable {
     private final int mClassOfDevice;
     private final int mType;
     private final boolean mBonded;
+    private int mAddressType;
 
     public BluetoothDevice() { this(null); }
     public BluetoothDevice(String address) {
         this(address, null, DEVICE_TYPE_UNKNOWN, false, 0);
+    }
+    /** An LE device by its address and the address's type (BluetoothAdapter.getRemoteLeDevice). */
+    BluetoothDevice(String address, int addressType) {
+        this(address, null, DEVICE_TYPE_UNKNOWN, false, 0);
+        if (!BluetoothAdapter.checkBluetoothAddress(address)) {
+            throw new IllegalArgumentException(address + " is not a valid Bluetooth address");
+        }
+        if (addressType != 0 && addressType != 1) {  // ADDRESS_TYPE_PUBLIC, ADDRESS_TYPE_RANDOM
+            throw new IllegalArgumentException(addressType + " is not a Bluetooth address type");
+        }
+        mAddressType = addressType;
     }
     /** A paired classic device, from the host's list. */
     BluetoothDevice(String address, String name, int classOfDevice) {
@@ -146,8 +158,16 @@ public class BluetoothDevice implements Parcelable {
     public String getName() { return BluetoothClassicService.name(this, mName); }
     public String getAlias() { return getName(); }
     public int getType() { return BluetoothClassicService.type(this, mType); }
-    /** AOSP getAddressType() (API 35): ADDRESS_TYPE_PUBLIC (0), which is what the host's addresses are. */
-    public int getAddressType() { return 0; }
+    /** AOSP (API 31): the user names a paired device in Windows; an app does not. */
+    public int setAlias(String alias) {
+        if (alias != null && alias.isEmpty()) throw new IllegalArgumentException("alias cannot be the empty string");
+        com.macapk.loader.HostBluetooth.enforceConnect("setAlias");
+        return getBondState() == BOND_BONDED ? BluetoothStatusCodes.ERROR_UNKNOWN
+                : BluetoothStatusCodes.ERROR_DEVICE_NOT_BONDED;
+    }
+    /** AOSP getAddressType() (API 35): ADDRESS_TYPE_PUBLIC (0), which is what the host's addresses are,
+     *  unless the app said otherwise (getRemoteLeDevice). */
+    public int getAddressType() { return mAddressType; }
     /** AOSP: live, BOND_BONDING while a pairing runs. */
     public int getBondState() {
         return BluetoothClassicService.bondState(this, mBonded ? BOND_BONDED : BOND_NONE);

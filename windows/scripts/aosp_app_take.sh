@@ -71,7 +71,7 @@ DATA_TAKE+='|libcore/io/(Libcore|Os|ForwardingOs|BlockGuardOs)|dalvik/system/Soc
 DATA_TAKE+='|android/provider/(CalendarContract|ContactsContract|ContactsInternal|CallLog)|android/content/CursorEntityIterator|com/google/android/collect/Sets'
 DATA_TAKE+='|android/net/(IpConfiguration|LinkAddress|LinkProperties|RouteInfo|IpPrefix|StaticIpConfiguration|DhcpInfo|IpSecAlgorithm|UrlQuerySanitizer|NetworkUtils|CaptivePortalData)'
 DATA_TAKE+='|android/net/connectivity/com/android/(modules/utils/build/SdkLevel|net/module/util/(CollectionUtils|LinkPropertiesUtils|NetUtils|NetworkStackConstants|InetAddressUtils|Inet4AddressUtils))'
-DATA_TAKE+='|android/net/wifi/(ScanResult|AnqpInformationElement|MloLink|SecurityParams|WifiConfiguration|WifiInfo|WpsInfo|WifiSsid|SupplicantState|WifiEnterpriseConfig|ParcelUtil|util/(HexEncoding|ScanResultUtil))|android/net/wifi/p2p/(WifiP2pConfig|WifiP2pDevice|WifiP2pWfdInfo)'
+DATA_TAKE+='|android/net/wifi/(ScanResult|AnqpInformationElement|MloLink|SecurityParams|WifiConfiguration|WifiInfo|WpsInfo|WifiSsid|SupplicantState|WifiEnterpriseConfig|WifiNetworkSpecifier|WifiNetworkSuggestion|ParcelUtil|util/(HexEncoding|ScanResultUtil))|android/net/wifi/p2p/(WifiP2pConfig|WifiP2pDevice|WifiP2pWfdInfo)'
 DATA_TAKE+='|com/android/wifi/x/com/android/(modules/utils/build/SdkLevel|net/module/util/(MacAddressUtils|Inet4AddressUtils))'
 DATA_TAKE+='|android/bluetooth/Attributable|android/bluetooth/le/(AdvertiseData|AdvertiseSettings|AdvertisingSetParameters|ScanSettings|ScanFilter|ScanResult|TransportBlockFilter)'
 DATA_TAKE+='|android/media/(ApplicationMediaCapabilities|MediaFeature|AudioProfile)|android/media/metrics/(Event|NetworkEvent|TrackChangeEvent|PlaybackErrorEvent|PlaybackStateEvent)'
@@ -80,7 +80,7 @@ DATA_TAKE+='|android/hardware/lights/Light|android/telephony/AccessNetworkConsta
 DATA_TAKE+='|android/system/(GaiException|Int32Ref|StructAddrinfo|StructCapUserData|StructCapUserHeader|StructGroupReq|StructIfaddrs|StructLinger|StructPasswd|StructRlimit|StructUcred|UnixSocketAddress|NetlinkSocketAddress|PacketSocketAddress)'
 
 # Requests, capabilities and states of networks; jobs, notification channels, associations, media records.
-DATA_TAKE+='|android/net/(NetworkCapabilities|NetworkRequest|NetworkInfo|NetworkSpecifier|StringNetworkSpecifier|MatchAllNetworkSpecifier|TransportInfo|VpnProfileState|ParseException|TestNetworkSpecifier)|android/net/nsd/NsdServiceInfo'
+DATA_TAKE+='|android/net/(CaptivePortal|ICaptivePortal|NetworkCapabilities|NetworkRequest|NetworkInfo|NetworkSpecifier|StringNetworkSpecifier|MatchAllNetworkSpecifier|TransportInfo|VpnProfileState|ParseException|TestNetworkSpecifier)|android/net/nsd/NsdServiceInfo'
 DATA_TAKE+='|android/net/connectivity/com/android/net/module/util/(BitUtils|NetworkCapabilitiesUtils|NetworkIdentityUtils)|com/android/internal/telephony/util/TelephonyUtils'
 DATA_TAKE+='|android/os/WorkSource|android/location/Location|android/app/job/JobInfo|android/app/(NotificationChannel|NotificationChannelGroup|WallpaperColors)|com/android/internal/graphics/palette/[^/$]*|com/android/internal/ml/clustering/KMeans'
 DATA_TAKE+='|android/media/(RouteDiscoveryPreference|MediaSyncEvent|MediaTimestamp|DrmInitData|MediaMetadata)|android/media/metrics/PlaybackMetrics'
