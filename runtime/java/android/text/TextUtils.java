@@ -1676,6 +1676,26 @@ public class TextUtils {
         return result;
     }
 
+    /** AOSP TextUtils.emptyIfNull. */
+    public static String emptyIfNull(String str) { return str == null ? "" : str; }
+
+    /** AOSP TextUtils.trimToSize: at most size chars, no surrogate pair cut in two. */
+    @SuppressWarnings("unchecked")
+    public static <T extends CharSequence> T trimToSize(T text, int size) {
+        if (size <= 0) throw new IllegalArgumentException();
+        if (isEmpty(text) || text.length() <= size) return text;
+        if (Character.isHighSurrogate(text.charAt(size - 1)) && Character.isLowSurrogate(text.charAt(size))) size--;
+        return (T) text.subSequence(0, size);
+    }
+
+    /** AOSP TextUtils.trimToLengthWithEllipsis: trimToSize, with "..." after what was cut. */
+    @SuppressWarnings("unchecked")
+    public static <T extends CharSequence> T trimToLengthWithEllipsis(T text, int size) {
+        T trimmed = trimToSize(text, size);
+        if (text != null && trimmed.length() < text.length()) trimmed = (T) (trimmed.toString() + "...");
+        return trimmed;
+    }
+
     /** AOSP TextUtils.nullIfEmpty. */
     public static String nullIfEmpty(String str) { return isEmpty(str) ? null : str; }
 }

@@ -121,6 +121,25 @@ final class MacApkHostNetwork {
         return lp;
     }
 
+    /** The default network's capabilities, as ConnectivityService hands an app a copy: its transport and
+     *  whether it is metered are the host's; validated is taken from there being a default route, and
+     *  the bandwidths are an estimate, a phone's for a good Wi-Fi network. */
+    static NetworkCapabilities capabilities() {
+        Snapshot s = get();
+        NetworkCapabilities nc = new NetworkCapabilities();  // NOT_RESTRICTED, TRUSTED, NOT_VPN
+        nc.addTransportType(s.transport);
+        for (int c : new int[] {NetworkCapabilities.NET_CAPABILITY_INTERNET, NetworkCapabilities.NET_CAPABILITY_VALIDATED,
+                NetworkCapabilities.NET_CAPABILITY_FOREGROUND, NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING,
+                NetworkCapabilities.NET_CAPABILITY_NOT_CONGESTED, NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED,
+                NetworkCapabilities.NET_CAPABILITY_NOT_VCN_MANAGED}) {
+            nc.addCapability(c);
+        }
+        if (!s.metered) nc.addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
+        nc.setLinkUpstreamBandwidthKbps(100_000);
+        nc.setLinkDownstreamBandwidthKbps(100_000);
+        return nc;
+    }
+
     static LinkProperties linkProperties(String iface, List<LinkAddress> addresses, List<InetAddress> dns, int mtu) {
         LinkProperties lp = new LinkProperties();
         lp.setInterfaceName(iface);

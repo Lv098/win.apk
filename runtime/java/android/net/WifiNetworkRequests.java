@@ -154,9 +154,13 @@ final class WifiNetworkRequests {
 
     /** Fills the entry's capabilities and link properties; the interface's IPv4 address, or null. */
     private static InetAddress describe(Entry e, Network n) {
-        long caps = 0;
-        for (int c : LOCAL_CAPABILITIES) caps |= 1L << c;
-        e.caps = new NetworkCapabilities(caps, 1L << NetworkCapabilities.TRANSPORT_WIFI, e.specifier, wifiInfo());
+        NetworkCapabilities nc = new NetworkCapabilities();
+        nc.clearAll();
+        for (int c : LOCAL_CAPABILITIES) nc.addCapability(c);
+        nc.addTransportType(NetworkCapabilities.TRANSPORT_WIFI);
+        nc.setNetworkSpecifier(e.specifier);
+        nc.setTransportInfo(wifiInfo());
+        e.caps = nc;
         InetAddress local = null;
         List<LinkAddress> addresses = new ArrayList<>();
         List<InetAddress> dns = new ArrayList<>();

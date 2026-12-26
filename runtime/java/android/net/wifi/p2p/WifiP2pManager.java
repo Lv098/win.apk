@@ -174,7 +174,7 @@ public class WifiP2pManager {
     public void requestNetworkInfo(Channel c, NetworkInfoListener listener) {
         if (listener == null) return;
         deliver(c, () -> listener.onNetworkInfoAvailable(
-                new android.net.NetworkInfo(13, android.net.NetworkInfo.State.DISCONNECTED)));
+                android.net.ConnectivityManager.networkInfo(13, false)));
     }
 
     /** AOSP answers a request it cannot attach with onDetached(FAILURE), which

@@ -31,6 +31,9 @@ public class Network implements android.os.Parcelable {
     /** The netId, for ConnectivityManager. */
     int netId() { return netId; }
 
+    /** @hide AOSP (@SystemApi). */
+    public int getNetId() { return netId; }
+
     /** AOSP: bind a socket so its traffic goes via THIS network. The default
      *  network is the host's one way out, so binding to it changes nothing
      *  (cronet's NetworkChangeNotifierAutoDetect calls it on its VPN-filter

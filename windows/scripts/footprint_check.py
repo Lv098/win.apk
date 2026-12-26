@@ -35,7 +35,8 @@ BUDGETS = [
     # 0.19 MB, Wi-Fi Aware 0.11, RTT 0.05, slices 0.04).
     # 3 until the data classes (org.json, ExifInterface, MediaFormat...: aosp_app_take.sh, DATA_TAKE; 0.15 MB,
     # 0.05 of it out of android-framework.jar), 3.1 MB then.
-    ("AOSP app layer", ["lib/aosp-app.jar"], 4),
+    # 4 until the SDK's classes Win.apk had none of (SDK_TAKE), 5.1 MB then.
+    ("AOSP app layer", ["lib/aosp-app.jar"], 6),
     # 70 until AOSP's ICU4J (android.icu) joined the jar (about 3 MB) and its data the ICU trees ICU4J reads
     # (time zone names, units, spelled-out numbers, transliterators: about 6.5 MB), about 70 MB then.
     ("AOSP graphics (what everything draws with, and ICU)",

@@ -1510,7 +1510,7 @@ Package job runs it on the stage and `Win.apk-Setup.exe` it just built
 | Part | Today | Budget |
 |---|---:|---:|
 | AOSP graphics files (`bin\aosp\`, the DLL, the jar), with ICU | 60.5 MB, about 70 MB with AOSP's ICU4J and its data | 78 MB |
-| AOSP app layer (`lib\aosp-app.jar`; 1.6 MB before the platform classes apps extend, `PLATFORM_TAKE`) | 3.1 MB | 4 MB |
+| AOSP app layer (`lib\aosp-app.jar`; 1.6 MB before the platform classes apps extend, `PLATFORM_TAKE`; 3.1 MB before the rest of the SDK's classes, `SDK_TAKE`) | 5.1 MB | 6 MB |
 | Java runtime (`jre\`) | 127.3 MB | 140 MB |
 | The arm64 translation's compiler (`clang\`) | 232.9 MB | 250 MB |
 | Win.apk itself (the rest, `bin\tools\` included) | 105.2 MB, about 81 MB without the API-36 table and the shadowed classes, about 74 MB without Java2D's graphics, 92 MB in December 2026 | 93 MB |
@@ -4776,6 +4776,29 @@ every such change is listed here:
     `DnsResolver.java`: `DnsResponse`; `android/telephony/PreciseDataConnectionState.java` parcels its link.
   - `android/bluetooth/BluetoothAdapter.java`: `isAddressRandomStatic`; `android/os/StrictMode.java`:
     `allowVmViolations`; `android/app/admin/DevicePolicyManager.java`: `startViewCalendarEventInManagedProfile`.
+  Deleted next: `android/net/NetworkCapabilities.java`, `NetworkRequest.java`, `NetworkInfo.java`,
+  `NetworkSpecifier.java`, `TransportInfo.java`, `VpnProfileState.java`, `ParseException.java`,
+  `nsd/NsdServiceInfo.java`; `android/app/NotificationChannel.java`, `NotificationChannelGroup.java`,
+  `WallpaperColors.java`, `job/JobInfo.java`, `admin/ManagedSubscriptionsPolicy.java`,
+  `admin/PreferentialNetworkServiceConfig.java`, `admin/SystemUpdateInfo.java`; `android/companion/`'s
+  `AssociatedDevice.java`, `AssociationInfo.java`, `AssociationRequest.java` and three device filters;
+  `android/content/pm/ModuleInfo.java`, `verify/domain/DomainVerificationUserState.java`;
+  `android/location/Location.java`, `android/os/WorkSource.java`; `android/media/DrmInitData.java`,
+  `MediaMetadata.java`, `MediaSyncEvent.java`, `MediaTimestamp.java`, `RouteDiscoveryPreference.java`,
+  `Session2Token.java`, `metrics/PlaybackMetrics.java`, `tv/TvInputInfo.java`, `tv/TvInputManager.java`;
+  `android/sax/`; `android/service/voice/VisibleActivityInfo.java`,
+  `android/telephony/PreciseDataConnectionState.java`, `mbms/ServiceInfo.java`. For them:
+  - `android/net/MacApkHostNetwork.java`: `capabilities`, the host network's; `ConnectivityManager.java`:
+    `networkInfo`, `getNetworkTypeName` (an Ethernet network was named `MOBILE`); `Network.java`: `getNetId`;
+    `WifiNetworkRequests.java`, `wifi/WifiManager.java`, `wifi/p2p/WifiP2pManager.java`,
+    `content/pm/verify/domain/DomainVerificationManager.java` fill AOSP's.
+  - Hidden members they call: `android/os/BaseBundle.java` (`kindofEquals`; `isDefinitelyEmpty` no longer
+    unparcels), `android/text/TextUtils.java`, `android/util/TimeUtils.java` (`formatDuration`),
+    `android/media/MediaRouter.java`, `NotificationListenerService.java`, `android/app/Notification.java`.
+- Classes of the SDK Win.apk had none of (`lib/aosp-app.jar`: `aosp_app_take.sh`, `SDK_TAKE`), with
+  `android/net/ssl/SSLEngines.java` (new, Win.apk's own: the JDK's engines are not Conscrypt's) and
+  `android/app/Notification.java`: `WearableExtender`, `CarExtender` and an action's `Extender` are AOSP's, and an
+  action's builder runs the extender it is given (it ignored it).
 - `runtime/java/com/macapk/loader/Boot.java`: the system fonts are made on a thread of their own beside the manifest and
   the resources (`docs/research/startup-cds.md`).
 

@@ -11,16 +11,22 @@
 // Prints PASS/FAIL per check and "ALL PASSED" at the end; exits 1 on a failure.
 package com.macapk.loader;
 
+import android.app.Notification;
+import android.app.PendingIntent;
 import android.app.job.JobWorkItem;
 import android.bluetooth.le.ScanRecord;
 import android.content.Intent;
 import android.media.AudioFormat;
 import android.media.ExifInterface;
 import android.media.MediaFormat;
+import android.net.ConnectivityManager;
 import android.net.IpPrefix;
 import android.net.LinkAddress;
 import android.net.LinkProperties;
 import android.net.MacAddress;
+import android.net.NetworkCapabilities;
+import android.net.NetworkInfo;
+import android.net.NetworkRequest;
 import android.net.RouteInfo;
 import android.net.wifi.WifiConfiguration;
 import android.net.wifi.WifiInfo;
@@ -203,6 +209,101 @@ public class DataClassesTest {
         eq("ERROR_DECODER_INIT_FAILED", 13, e.getErrorCode());
     }
 
+    static void capabilities() throws Exception {
+        NetworkCapabilities nc = new NetworkCapabilities();
+        eq("a new NetworkCapabilities has no transport", false, nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI));
+        eq("it is not restricted", true, nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED));
+        nc.addTransportType(NetworkCapabilities.TRANSPORT_WIFI);
+        nc.addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        nc.addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VCN_MANAGED);  // a Builder's request asks for it
+        nc.setLinkDownstreamBandwidthKbps(5000);
+        eq("NetworkCapabilities in a Parcel", nc, parceled(nc, NetworkCapabilities.CREATOR));
+        NetworkRequest wifi = new NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build();
+        eq("a request for Wi-Fi takes it", true, wifi.canBeSatisfiedBy(nc));
+        NetworkRequest cell = new NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR).build();
+        eq("a request for a mobile network does not", false, cell.canBeSatisfiedBy(nc));
+        NetworkInfo info = ConnectivityManager.networkInfo(ConnectivityManager.TYPE_ETHERNET, true);
+        eq("an Ethernet NetworkInfo's name", "ETHERNET", info.getTypeName());
+        eq("it is connected", true, info.isConnected() && info.isAvailable());
+        NetworkInfo down = parceled(ConnectivityManager.networkInfo(ConnectivityManager.TYPE_WIFI, false),
+                NetworkInfo.CREATOR);
+        eq("a NetworkInfo down, in a Parcel", NetworkInfo.State.DISCONNECTED, down.getState());
+        ConnectivityManager cm = new ConnectivityManager();
+        NetworkInfo active = cm.getActiveNetworkInfo();
+        NetworkCapabilities host = cm.getNetworkCapabilities(cm.getActiveNetwork());
+        eq("the host network has the Internet", active != null,
+                host != null && host.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET));
+        android.net.nsd.NsdServiceInfo nsd = new android.net.nsd.NsdServiceInfo("printer", "_ipp._tcp");
+        nsd.setAttribute("rp", "queue");
+        nsd.setHost(InetAddress.getByName("192.168.1.9"));
+        eq("NsdServiceInfo's address in a Parcel", InetAddress.getByName("192.168.1.9"),
+                parceled(nsd, android.net.nsd.NsdServiceInfo.CREATOR).getHost());
+    }
+
+    static void requests() {
+        android.location.Location l = new android.location.Location("gps");
+        l.setLatitude(31.5);
+        l.setLongitude(35.25);
+        l.setElapsedRealtimeNanos(61_002_000_000L);
+        eq("Location in a Parcel", l, parceled(l, android.location.Location.CREATOR));
+        eq("Location.toString", true, l.toString().startsWith("Location[gps 31.500000,35.250000"));
+        eq("its age as Android writes it", true, l.toString().contains("et=+1m1s2ms"));
+
+        android.app.NotificationChannel c = new android.app.NotificationChannel("id", "name",
+                android.app.NotificationManager.IMPORTANCE_HIGH);
+        c.setShowBadge(false);
+        eq("NotificationChannel in a Parcel", c, parceled(c, android.app.NotificationChannel.CREATOR));
+        eq("NotificationChannel.toString", true, c.toString().contains("mImportance=4"));
+
+        android.content.ComponentName service = new android.content.ComponentName("a.b", "a.b.Job");
+        android.app.job.JobInfo job = new android.app.job.JobInfo.Builder(7, service)
+                .setRequiredNetworkType(android.app.job.JobInfo.NETWORK_TYPE_UNMETERED).build();
+        eq("JobInfo in a Parcel", job, parceled(job, android.app.job.JobInfo.CREATOR));
+        eq("its network is an unmetered one", true, job.getRequiredNetwork()
+                .hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED));
+        eq("a periodic job with a deadline", "IllegalArgumentException: Can't call setOverrideDeadline() on a periodic job.",
+                outcome(() -> new android.app.job.JobInfo.Builder(8, service).setPeriodic(900_000)
+                        .setOverrideDeadline(1).build()));
+
+        android.media.MediaMetadata m = new android.media.MediaMetadata.Builder()
+                .putString(android.media.MediaMetadata.METADATA_KEY_TITLE, "t")
+                .putLong(android.media.MediaMetadata.METADATA_KEY_DURATION, 5).build();
+        eq("MediaMetadata in a Parcel", m, parceled(m, android.media.MediaMetadata.CREATOR));
+        eq("a value of the wrong type", true, String.valueOf(outcome(() -> new android.media.MediaMetadata.Builder()
+                .putLong(android.media.MediaMetadata.METADATA_KEY_TITLE, 1))).startsWith("IllegalArgumentException"));
+
+        android.app.blob.BlobHandle blob = android.app.blob.BlobHandle.createWithSha256(new byte[32], "l", 0, "t");
+        eq("BlobHandle, a class Win.apk had not, in a Parcel", blob,
+                parceled(blob, android.app.blob.BlobHandle.CREATOR));
+    }
+
+    static void extenders() {
+        PendingIntent none = null;
+        Notification.Action reply = new Notification.Action.Builder(1, "Reply", none)
+                .extend(new Notification.Action.WearableExtender().setConfirmLabel("Sure?")).build();
+        eq("an action's WearableExtender", "Sure?", new Notification.Action.WearableExtender(reply)
+                .getConfirmLabel().toString());
+        Notification.Builder b = new Notification.Builder(null, "c");
+        b.extend(new Notification.WearableExtender().setBridgeTag("tag").addAction(reply));
+        Notification.WearableExtender back = new Notification.WearableExtender(b.build());
+        eq("a notification's WearableExtender", "tag Reply",
+                back.getBridgeTag() + " " + back.getActions().get(0).title);
+        Notification car = new Notification.Builder(null, "c").extend(new Notification.CarExtender().setColor(5)
+                .setUnreadConversation(new Notification.CarExtender.Builder("Dana").addMessage("hi").build())).build();
+        eq("a CarExtender's conversation", "hi",
+                new Notification.CarExtender(car).getUnreadConversation().getMessages()[0]);
+    }
+
+    static void saxElements() throws Exception {
+        android.sax.RootElement root = new android.sax.RootElement("feed");
+        StringBuilder titles = new StringBuilder();
+        root.getChild("entry").getChild("title").setEndTextElementListener(t -> titles.append(t).append(';'));
+        android.util.Xml.parse("<feed><title>no</title><entry><title>a</title></entry><entry><title>b</title></entry></feed>",
+                root.getContentHandler());
+        eq("android.sax reads each entry's title", "a;b;", titles.toString());
+    }
+
     /** The smallest file ExifInterface takes as a JPEG: SOI, a JFIF segment, SOS and EOI. */
     static byte[] jpeg() throws IOException {
         ByteArrayOutputStream b = new ByteArrayOutputStream();
@@ -247,6 +348,10 @@ public class DataClassesTest {
         wifi();
         scanFilter();
         contracts();
+        capabilities();
+        requests();
+        extenders();
+        saxElements();
         files(new File(args[0]));
         System.out.println(failures == 0 ? "ALL PASSED" : failures + " FAILED");
         System.exit(failures == 0 ? 0 : 1);

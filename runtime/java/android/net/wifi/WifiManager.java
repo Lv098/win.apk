@@ -112,9 +112,8 @@ public class WifiManager {
                 case com.macapk.loader.HostRadios.WIFI_EVENT_DISCONNECTED: {
                     boolean up = e == com.macapk.loader.HostRadios.WIFI_EVENT_CONNECTED;
                     android.content.Intent i = new android.content.Intent(NETWORK_STATE_CHANGED_ACTION);
-                    i.putExtra(EXTRA_NETWORK_INFO, new android.net.NetworkInfo(
-                            android.net.ConnectivityManager.TYPE_WIFI,
-                            up ? android.net.NetworkInfo.State.CONNECTED : android.net.NetworkInfo.State.DISCONNECTED));
+                    i.putExtra(EXTRA_NETWORK_INFO, android.net.ConnectivityManager.networkInfo(
+                            android.net.ConnectivityManager.TYPE_WIFI, up));
                     if (up) i.putExtra(EXTRA_BSSID, wm.getConnectionInfo().getBSSID());
                     ctx.sendBroadcast(i);
                     android.content.Intent s = new android.content.Intent(SUPPLICANT_CONNECTION_CHANGE_ACTION);

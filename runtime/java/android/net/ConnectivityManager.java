@@ -96,9 +96,18 @@ public class ConnectivityManager {
 
     public ConnectivityManager() {}
 
+    /** One of these types' state as ConnectivityService hands it to an app: available, connected or not. */
+    public static NetworkInfo networkInfo(int type, boolean connected) {
+        NetworkInfo info = new NetworkInfo(type, 0, getNetworkTypeName(type), "");
+        info.setDetailedState(connected ? NetworkInfo.DetailedState.CONNECTED : NetworkInfo.DetailedState.DISCONNECTED,
+                null, null);
+        info.setIsAvailable(true);
+        return info;
+    }
+
     public NetworkInfo getActiveNetworkInfo() {
         if (offline()) return null;   // AOSP returns null when there is no default network
-        return new NetworkInfo(activeType(), NetworkInfo.State.CONNECTED);
+        return networkInfo(activeType(), true);
     }
     public NetworkInfo[] getAllNetworkInfo() {
         if (offline()) return new NetworkInfo[0];
@@ -173,9 +182,9 @@ public class ConnectivityManager {
         return all.toArray(new Network[0]);
     }
     public NetworkInfo getNetworkInfo(Network n) {
-        if (WifiNetworkRequests.isUp(n)) return new NetworkInfo(TYPE_WIFI, NetworkInfo.State.CONNECTED);
-        if (offline()) return new NetworkInfo(TYPE_NONE, NetworkInfo.State.DISCONNECTED);
-        return new NetworkInfo(activeType(), NetworkInfo.State.CONNECTED);
+        if (WifiNetworkRequests.isUp(n)) return networkInfo(TYPE_WIFI, true);
+        if (offline()) return networkInfo(TYPE_NONE, false);
+        return networkInfo(activeType(), true);
     }
     /** Deprecated pre-Lollipop int-typed overload (superseded by
      *  getNetworkInfo(Network), but never removed -- AOSP still routes it
@@ -195,16 +204,16 @@ public class ConnectivityManager {
         // tunnel: the type that is active is supported, whichever it is.
         if (networkType != TYPE_WIFI && networkType != TYPE_ETHERNET
                 && (offline() || networkType != activeType())) return null;
-        if (offline()) return new NetworkInfo(TYPE_NONE, NetworkInfo.State.DISCONNECTED);
+        if (offline()) return networkInfo(TYPE_NONE, false);
         if (networkType != activeType()) {
-            return new NetworkInfo(networkType, NetworkInfo.State.DISCONNECTED);
+            return networkInfo(networkType, false);
         }
-        return new NetworkInfo(networkType, NetworkInfo.State.CONNECTED);
+        return networkInfo(networkType, true);
     }
     public NetworkCapabilities getNetworkCapabilities(Network n) {
         NetworkCapabilities wifi = WifiNetworkRequests.capabilitiesOf(n);
         if (wifi != null) return new NetworkCapabilities(wifi);
-        return offline() ? null : new NetworkCapabilities();
+        return offline() ? null : MacApkHostNetwork.capabilities();
     }
 
     // ---- Network-state edge delivery -------------------------------------
@@ -319,7 +328,7 @@ public class ConnectivityManager {
                         deliver(r, new Runnable() { @Override public void run() { r.cb.onLost(new Network()); } });
                     } else {
                         final Network n = new Network();
-                        final NetworkCapabilities cap = new NetworkCapabilities();
+                        final NetworkCapabilities cap = MacApkHostNetwork.capabilities();
                         // A regained network is a NEW availability: the same
                         // four-callback sequence as registration (see
                         // registerDefaultNetworkCallback for the AOSP citation
@@ -575,6 +584,14 @@ public class ConnectivityManager {
     @Deprecated
     public static boolean isNetworkTypeValid(int networkType) {
         return MIN_NETWORK_TYPE <= networkType && networkType <= MAX_NETWORK_TYPE;
+    }
+    /** @hide in AOSP (public there): the types' names, in their order, as NetworkInfo.getTypeName gives them. */
+    public static String getNetworkTypeName(int type) {
+        if (type == TYPE_NONE) return "NONE";
+        String[] names = {"MOBILE", "WIFI", "MOBILE_MMS", "MOBILE_SUPL", "MOBILE_DUN", "MOBILE_HIPRI", "WIMAX",
+                "BLUETOOTH", "DUMMY", "ETHERNET", "MOBILE_FOTA", "MOBILE_IMS", "MOBILE_CBS", "WIFI_P2P", "MOBILE_IA",
+                "MOBILE_EMERGENCY", "PROXY", "VPN", "TEST"};
+        return type >= 0 && type < names.length ? names[type] : Integer.toString(type);
     }
     /** @hide in AOSP (public there): TYPE_TEST, the highest legacy type. */
     private static final int MAX_NETWORK_TYPE = 18;

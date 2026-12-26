@@ -205,6 +205,21 @@ public class BaseBundle {
     /** True while the contents are still bytes. AOSP exposes this @hide as
      *  isParcelled(); Bundle.toString() is the observable consumer. */
     final boolean isParcelled() { return mParcelledData != null; }
+
+    /** @hide AOSP kindofEquals: equal without unparcelling either; one read and one still parcelled are not
+     *  (AOSP's JobInfo and Location compare their extras with it). */
+    public static boolean kindofEquals(BaseBundle a, BaseBundle b) {
+        return a == b || (a != null && a.kindofEquals(b));
+    }
+
+    /** @hide */
+    public boolean kindofEquals(BaseBundle other) {
+        if (other == null) return false;
+        if (isDefinitelyEmpty() && other.isDefinitelyEmpty()) return true;
+        if (isParcelled() != other.isParcelled()) return false;
+        return isParcelled() ? java.util.Arrays.equals(mParcelledData.marshall(), other.mParcelledData.marshall())
+                : map.equals(other.map);
+    }
     final boolean isEmptyParcel() { return mParcelledData == EMPTY_PARCEL; }
     final int parcelledDataSize() {
         return mParcelledData == null ? 0 : mParcelledData.dataSize();
@@ -305,7 +320,7 @@ public class BaseBundle {
 
     /** {@hide} AOSP BaseBundle.isDefinitelyEmpty: true when the bundle holds nothing, without
      *  reading a parcelled one (an empty parcel counts as empty). AOSP's LaunchActivityItem asks it. */
-    public boolean isDefinitelyEmpty()      { return isEmpty(); }
+    public boolean isDefinitelyEmpty()      { return isParcelled() ? isEmptyParcel() : map.isEmpty(); }
 
     /** {@hide} AOSP BaseBundle.setDefusable(boolean): a defusable bundle erases what it cannot
      *  unparcel instead of throwing. AOSP's ComponentOptions(Bundle) (ActivityOptions,

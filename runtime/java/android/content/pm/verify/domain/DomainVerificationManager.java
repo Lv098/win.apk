@@ -45,7 +45,8 @@ public final class DomainVerificationManager {
         if (states == null) return null;
         // Link handling is allowed unless the user turned it off; there is no
         // such user setting here, so it is on, as a device's default is.
-        return new DomainVerificationUserState(packageName,
-                android.os.Process.myUserHandle(), states, true);
+        // The set's id is the app's own, a new one for each install on a device.
+        return new DomainVerificationUserState(java.util.UUID.nameUUIDFromBytes(packageName.getBytes()), packageName,
+                android.os.Process.myUserHandle(), true, states);
     }
 }
