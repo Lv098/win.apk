@@ -303,6 +303,20 @@ more, computed from Bionic's headers (`SIGRTMIN` and `SIGRTMAX`, calls there, by
 app reads the field, and each missing one was a `NoSuchFieldError`; the 138 it
 had were right.
 
+`Os` stays Win.apk's file too, and has every public call of AOSP's now (89 were
+missing, each a `NoSuchMethodError`, and `ENOSYS` from `Libcore.os`).
+`com.macapk.loader.OsCalls` does what libcore's natives do, on the shim's own
+functions: the same exception names, retries and buffer positions. The types
+they take are AOSP's. The shim refuses what it cannot do as it refuses native
+code: extended attributes `ENOTSUP`, a terminal's calls `ENOTTY`, another
+user's id through `seteuid` or `setreuid` and `capset` `EPERM`. How it differs
+from a phone: `setuid`, `setgid` and `setpgid` succeed and change nothing,
+`umask` is always 022, a pipe cannot be sent to another process, and a
+`FileChannel` of a stream on a socket or a pipe does not read it (the stream
+does). The test found two wrong errnos in the shim: a receive that `SO_RCVTIMEO`
+ended was `ETIMEDOUT` (`EAGAIN` on Linux), and a socket call on descriptor -1
+`ENOTSOCK` (`EBADF`).
+
 `AutomaticZenRule` was tried and left: Win.apk's has Android 15's members, which
 AOSP 14's lacks. The same holds for any class to come: compare what Win.apk's
 has over AOSP 14's before deleting it.

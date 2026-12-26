@@ -21,6 +21,17 @@ public final class NativeOs {
     public static native int  read(int fd, byte[] buf, int off, int count);   // bytes read (0=EOF), else -errno
     public static native int  write(int fd, byte[] buf, int off, int count);  // bytes written, else -errno
 
+    // Any function of the shim's libc by name, for android.system.Os's calls (OsCalls, which lays out the
+    // structures they take): integers and addresses in, an int, a 64-bit number or an address out, or -errno.
+    // -ENOSYS for a name the shim has not got.
+    public static native int  callInt(String function, long a, long b, long c, long d, long e, long f, long g);
+    public static native long callLong(String function, long a, long b, long c, long d, long e, long f);
+    public static native long callPointer(String function, long a, long b);   // -errno for NULL (0: no error)
+    public static native long symbol(String name);                            // the address of a variable, or 0
+    public static native long addressOf(java.nio.ByteBuffer direct);          // of its element 0
+    public static native java.nio.ByteBuffer memoryAt(long address, int size);
+    public static native String stringAt(long address);                       // a UTF-8 C string; null for NULL
+
     /** Decompress an .xz / LZMA stream with macOS's own Compression framework;
      *  null if the input is not a decodable stream. Java SE ships no XZ decoder,
      *  and a Meta app packs its compiled layouts into one xz blob it addresses by
@@ -50,7 +61,9 @@ public final class NativeOs {
     // descriptor numbers. These convert by duplicating the handle, so each side
     // owns and closes its own copy (sharing the file position, like dup(2)).
     public static native int  fdForHandle(long handle);                 // new fd, else -errno
-    public static native long handleForFd(int fd);                      // new HANDLE, else -1
+    // new HANDLE, else -1; -1 too for a socket or a pipe, which the shim keeps with no handle behind the
+    // number. A FileInputStream or FileOutputStream on one goes by the number (host/java_io_open.cpp).
+    public static native long handleForFd(int fd);
     public static native void closeHandle(long handle);
 
     /** Closes `d`'s HANDLE, if it has one, and marks it closed. */
@@ -142,10 +155,15 @@ public final class NativeOs {
      *  for native code and a handle of its own for Java's streams. */
     public static java.io.FileDescriptor wrap(int fd) {
         java.io.FileDescriptor d = new java.io.FileDescriptor();
+        setFd(d, fd);
+        return d;
+    }
+
+    /** Makes `d` name `fd`, as wrap's result does (socketpair fills the caller's descriptors). */
+    static void setFd(java.io.FileDescriptor d, int fd) {
         try {
             if (FD_INT != null) FD_INT.setInt(d, fd);
             if (FD_HANDLE != null && fd >= 0) FD_HANDLE.setLong(d, handleForFd(fd));
         } catch (Throwable t) {}
-        return d;
     }
 }

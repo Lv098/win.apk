@@ -29,6 +29,7 @@
 
 #include "winapk/guest_abi.h"
 #include "winapk/mini_bionic.h"
+#include "../src/bionic/bionic_internal.h"  // fd_object
 
 namespace winapk::host {
 
@@ -151,6 +152,48 @@ jlongArray JNICALL Os_fstatvfs(JNIEnv* env, jclass, jint fd) {
     return fstatvfs(fd, &sv) < 0 ? nullptr : statvfs_array(env, sv);
 }
 
+// Any function of the shim by name (NativeOs.callInt and its kin, for com.macapk.loader.OsCalls). In the
+// System V convention an integer or a pointer is a register's 64 bits, the seventh on the stack, and a
+// function that takes fewer leaves the rest alone, so one signature calls them all.
+template <typename R>
+R call(JNIEnv* env, jstring name, jlong a, jlong b, jlong c, jlong d, jlong e, jlong f, jlong g) {
+    using Fn = R(WINAPK_GUEST_ABI*)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t);
+    const auto fn = shim<Fn>(utf8(env, name).c_str());
+    if (!fn) return static_cast<R>(-38);  // ENOSYS
+    return result(fn(a, b, c, d, e, f, g));
+}
+jint JNICALL Os_callInt(JNIEnv* env, jclass, jstring name, jlong a, jlong b, jlong c, jlong d, jlong e, jlong f,
+                        jlong g) {
+    return call<int>(env, name, a, b, c, d, e, f, g);
+}
+jlong JNICALL Os_callLong(JNIEnv* env, jclass, jstring name, jlong a, jlong b, jlong c, jlong d, jlong e, jlong f) {
+    return call<int64_t>(env, name, a, b, c, d, e, f, 0);
+}
+jlong JNICALL Os_callPointer(JNIEnv* env, jclass, jstring name, jlong a, jlong b) {
+    const auto fn = shim<int64_t(WINAPK_GUEST_ABI*)(int64_t, int64_t)>(utf8(env, name).c_str());
+    if (!fn) return -38;  // ENOSYS
+    const int64_t p = fn(a, b);
+    return p ? p : -static_cast<int64_t>(guest_errno());
+}
+jlong JNICALL Os_symbol(JNIEnv* env, jclass, jstring name) {
+    return reinterpret_cast<jlong>(winapk::mini_bionic_resolve(utf8(env, name).c_str()));
+}
+jlong JNICALL Os_addressOf(JNIEnv* env, jclass, jobject buffer) {
+    return reinterpret_cast<jlong>(env->GetDirectBufferAddress(buffer));
+}
+jobject JNICALL Os_memoryAt(JNIEnv* env, jclass, jlong address, jint size) {
+    return env->NewDirectByteBuffer(reinterpret_cast<void*>(address), size);
+}
+jstring JNICALL Os_stringAt(JNIEnv* env, jclass, jlong address) {
+    if (!address) return nullptr;
+    // Not NewStringUTF: a C string is UTF-8, not JNI's modified form.
+    const char* c = reinterpret_cast<const char*>(address);
+    const int n = MultiByteToWideChar(CP_UTF8, 0, c, -1, nullptr, 0);
+    std::wstring w(static_cast<size_t>(n > 0 ? n : 1), L'\0');
+    if (n > 0) MultiByteToWideChar(CP_UTF8, 0, c, -1, &w[0], n);
+    return env->NewString(reinterpret_cast<const jchar*>(w.c_str()), static_cast<jsize>(w.size() - 1));
+}
+
 // The app's run lock (com.macapk.loader.RunLock): run/<app>.pid, locked
 // exclusively for the life of this process, holding our pid. Returns the held
 // descriptor or -errno (-EAGAIN: another process holds it).
@@ -192,6 +235,8 @@ jint JNICALL Os_fdForHandle(JNIEnv*, jclass, jlong handle) {
     return fd;
 }
 jlong JNICALL Os_handleForFd(JNIEnv*, jclass, jint fd) {
+    // A socket or a pipe: the CRT's number stands for NUL, whose handle would read as an empty file.
+    if (bionic::fd_object(fd)) return -1;
     const HANDLE h = reinterpret_cast<HANDLE>(_get_osfhandle(fd));
     HANDLE copy = nullptr;
     if (h == INVALID_HANDLE_VALUE ||
@@ -232,6 +277,13 @@ const HostMethod kMethods[] = {
     WINAPK_HOST_NATIVE(kCls, "takeRunLock", "(Ljava/lang/String;)I", Os_takeRunLock),
     WINAPK_HOST_NATIVE(kCls, "read", "(I[BII)I", Os_read),
     WINAPK_HOST_NATIVE(kCls, "write", "(I[BII)I", Os_write),
+    WINAPK_HOST_NATIVE(kCls, "callInt", "(Ljava/lang/String;JJJJJJJ)I", Os_callInt),
+    WINAPK_HOST_NATIVE(kCls, "callLong", "(Ljava/lang/String;JJJJJJ)J", Os_callLong),
+    WINAPK_HOST_NATIVE(kCls, "callPointer", "(Ljava/lang/String;JJ)J", Os_callPointer),
+    WINAPK_HOST_NATIVE(kCls, "symbol", "(Ljava/lang/String;)J", Os_symbol),
+    WINAPK_HOST_NATIVE(kCls, "addressOf", "(Ljava/nio/ByteBuffer;)J", Os_addressOf),
+    WINAPK_HOST_NATIVE(kCls, "memoryAt", "(JI)Ljava/nio/ByteBuffer;", Os_memoryAt),
+    WINAPK_HOST_NATIVE(kCls, "stringAt", "(J)Ljava/lang/String;", Os_stringAt),
     WINAPK_HOST_NATIVE(kCls, "xzDecompress", "([B)[B", Os_xzDecompress),
     WINAPK_HOST_NATIVE(kCls, "statvfs", "(Ljava/lang/String;)[J", Os_statvfs),
     WINAPK_HOST_NATIVE(kCls, "fstatvfs", "(I)[J", Os_fstatvfs),

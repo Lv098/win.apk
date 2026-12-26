@@ -76,6 +76,8 @@ DATA_TAKE+='|com/android/wifi/x/com/android/(modules/utils/build/SdkLevel|net/mo
 DATA_TAKE+='|android/bluetooth/Attributable|android/bluetooth/le/(AdvertiseData|AdvertiseSettings|AdvertisingSetParameters|ScanSettings|ScanFilter|ScanResult|TransportBlockFilter)'
 DATA_TAKE+='|android/media/(ApplicationMediaCapabilities|MediaFeature|AudioProfile)|android/media/metrics/(Event|NetworkEvent|TrackChangeEvent|PlaybackErrorEvent|PlaybackStateEvent)'
 DATA_TAKE+='|android/hardware/lights/Light|android/telephony/AccessNetworkConstants|android/content/pm/PackageStats|android/service/autofill/InlinePresentation'
+# What android.system.Os takes and gives that Win.apk had none of (its Os lacked the calls).
+DATA_TAKE+='|android/system/(GaiException|Int32Ref|StructAddrinfo|StructCapUserData|StructCapUserHeader|StructGroupReq|StructIfaddrs|StructLinger|StructPasswd|StructRlimit|StructUcred|UnixSocketAddress|NetlinkSocketAddress|PacketSocketAddress)'
 
 # Requests, capabilities and states of networks; jobs, notification channels, associations, media records.
 DATA_TAKE+='|android/net/(NetworkCapabilities|NetworkRequest|NetworkInfo|NetworkSpecifier|StringNetworkSpecifier|MatchAllNetworkSpecifier|TransportInfo|VpnProfileState|ParseException|TestNetworkSpecifier)|android/net/nsd/NsdServiceInfo'

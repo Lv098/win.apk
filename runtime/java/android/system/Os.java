@@ -572,6 +572,281 @@ public class Os {
                                  v[6], v[7], v[8], v[9], v[10]);
     }
 
+    // --- the calls com.macapk.loader.OsCalls makes on the shim's own functions, which behave, fail and
+    // retry as AOSP's libcore does; the shim answers as an app's native code is answered. ---
+    public static boolean access(String path, int mode) throws ErrnoException {
+        return com.macapk.loader.OsCalls.access(path, mode);
+    }
+    public static String realpath(String path) throws ErrnoException {
+        return com.macapk.loader.OsCalls.realpath(path);
+    }
+    public static void link(String oldPath, String newPath) throws ErrnoException {
+        com.macapk.loader.OsCalls.link(oldPath, newPath);
+    }
+    public static boolean isatty(java.io.FileDescriptor fd) { return com.macapk.loader.OsCalls.isatty(fd); }
+    public static void tcdrain(java.io.FileDescriptor fd) throws ErrnoException {
+        com.macapk.loader.OsCalls.tcdrain(fd);
+    }
+    public static void tcsendbreak(java.io.FileDescriptor fd, int duration) throws ErrnoException {
+        com.macapk.loader.OsCalls.tcsendbreak(fd, duration);
+    }
+    public static int umask(int mask) { return com.macapk.loader.OsCalls.umask(mask); }
+    public static int fcntlInt(java.io.FileDescriptor fd, int cmd, int arg) throws ErrnoException {
+        return com.macapk.loader.OsCalls.fcntlInt(fd, cmd, arg);
+    }
+    public static int fcntlVoid(java.io.FileDescriptor fd, int cmd) throws ErrnoException {
+        return com.macapk.loader.OsCalls.fcntlInt(fd, cmd, 0);
+    }
+    public static int ioctlInt(java.io.FileDescriptor fd, int cmd) throws ErrnoException {
+        return com.macapk.loader.OsCalls.ioctlInt(fd, cmd);
+    }
+    public static java.io.FileDescriptor[] pipe() throws ErrnoException { return com.macapk.loader.OsCalls.pipe2(0); }
+    public static java.io.FileDescriptor[] pipe2(int flags) throws ErrnoException {
+        return com.macapk.loader.OsCalls.pipe2(flags);
+    }
+    public static int poll(StructPollfd[] fds, int timeoutMs) throws ErrnoException {
+        return com.macapk.loader.OsCalls.poll(fds, timeoutMs);
+    }
+    public static int pread(java.io.FileDescriptor fd, java.nio.ByteBuffer buffer, long offset)
+            throws ErrnoException, java.io.InterruptedIOException {
+        return com.macapk.loader.OsCalls.transferAt("pread64", fd, buffer, offset);
+    }
+    public static int pwrite(java.io.FileDescriptor fd, java.nio.ByteBuffer buffer, long offset)
+            throws ErrnoException, java.io.InterruptedIOException {
+        return com.macapk.loader.OsCalls.transferAt("pwrite64", fd, buffer, offset);
+    }
+    public static int readv(java.io.FileDescriptor fd, Object[] buffers, int[] offsets, int[] byteCounts)
+            throws ErrnoException, java.io.InterruptedIOException {
+        return com.macapk.loader.OsCalls.transferAll("readv", fd, buffers, offsets, byteCounts);
+    }
+    public static int writev(java.io.FileDescriptor fd, Object[] buffers, int[] offsets, int[] byteCounts)
+            throws ErrnoException, java.io.InterruptedIOException {
+        return com.macapk.loader.OsCalls.transferAll("writev", fd, buffers, offsets, byteCounts);
+    }
+    public static long sendfile(java.io.FileDescriptor outFd, java.io.FileDescriptor inFd, Int64Ref offset,
+            long byteCount) throws ErrnoException {
+        return com.macapk.loader.OsCalls.sendfile(outFd, inFd, offset, byteCount);
+    }
+    public static long splice(java.io.FileDescriptor fdIn, Int64Ref offIn, java.io.FileDescriptor fdOut,
+            Int64Ref offOut, long len, int flags) throws ErrnoException {
+        return com.macapk.loader.OsCalls.splice(fdIn, offIn, fdOut, offOut, len, flags);
+    }
+    public static byte[] getxattr(String path, String name) throws ErrnoException {
+        return com.macapk.loader.OsCalls.getxattr(path, name);
+    }
+    public static String[] listxattr(String path) throws ErrnoException {
+        return com.macapk.loader.OsCalls.listxattr(path);
+    }
+    public static void setxattr(String path, String name, byte[] value, int flags) throws ErrnoException {
+        com.macapk.loader.OsCalls.setxattr(path, name, value, flags);
+    }
+    public static void removexattr(String path, String name) throws ErrnoException {
+        com.macapk.loader.OsCalls.removexattr(path, name);
+    }
+
+    public static long mmap(long address, long byteCount, int prot, int flags, java.io.FileDescriptor fd, long offset)
+            throws ErrnoException {
+        return com.macapk.loader.OsCalls.mmap(address, byteCount, prot, flags, fd, offset);
+    }
+    public static void munmap(long address, long byteCount) throws ErrnoException {
+        com.macapk.loader.OsCalls.range("munmap", address, byteCount, 0);
+    }
+    public static void mlock(long address, long byteCount) throws ErrnoException {
+        com.macapk.loader.OsCalls.range("mlock", address, byteCount, 0);
+    }
+    public static void munlock(long address, long byteCount) throws ErrnoException {
+        com.macapk.loader.OsCalls.range("munlock", address, byteCount, 0);
+    }
+    public static void msync(long address, long byteCount, int flags) throws ErrnoException {
+        com.macapk.loader.OsCalls.range("msync", address, byteCount, flags);
+    }
+    public static void mincore(long address, long byteCount, byte[] vector) throws ErrnoException {
+        com.macapk.loader.OsCalls.mincore(address, byteCount, vector);
+    }
+
+    public static java.io.FileDescriptor socket(int domain, int type, int protocol) throws ErrnoException {
+        return com.macapk.loader.OsCalls.socket(domain, type, protocol);
+    }
+    public static void socketpair(int domain, int type, int protocol, java.io.FileDescriptor fd1,
+            java.io.FileDescriptor fd2) throws ErrnoException {
+        com.macapk.loader.OsCalls.socketpair(domain, type, protocol, fd1, fd2);
+    }
+    public static void bind(java.io.FileDescriptor fd, java.net.InetAddress address, int port)
+            throws ErrnoException, java.net.SocketException {
+        com.macapk.loader.OsCalls.withAddress("bind", fd, address, port);
+    }
+    public static void bind(java.io.FileDescriptor fd, java.net.SocketAddress address)
+            throws ErrnoException, java.net.SocketException {
+        com.macapk.loader.OsCalls.withAddress("bind", fd, address);
+    }
+    public static void connect(java.io.FileDescriptor fd, java.net.InetAddress address, int port)
+            throws ErrnoException, java.net.SocketException {
+        com.macapk.loader.OsCalls.withAddress("connect", fd, address, port);
+    }
+    public static void connect(java.io.FileDescriptor fd, java.net.SocketAddress address)
+            throws ErrnoException, java.net.SocketException {
+        com.macapk.loader.OsCalls.withAddress("connect", fd, address);
+    }
+    public static void listen(java.io.FileDescriptor fd, int backlog) throws ErrnoException {
+        com.macapk.loader.OsCalls.listen(fd, backlog);
+    }
+    public static java.io.FileDescriptor accept(java.io.FileDescriptor fd, java.net.InetSocketAddress peerAddress)
+            throws ErrnoException, java.net.SocketException {
+        return com.macapk.loader.OsCalls.accept(fd, peerAddress);
+    }
+    public static java.io.FileDescriptor accept(java.io.FileDescriptor fd, java.net.SocketAddress peerAddress)
+            throws ErrnoException, java.net.SocketException {
+        return com.macapk.loader.OsCalls.accept(fd, peerAddress);
+    }
+    public static void shutdown(java.io.FileDescriptor fd, int how) throws ErrnoException {
+        com.macapk.loader.OsCalls.shutdown(fd, how);
+    }
+    public static java.net.SocketAddress getsockname(java.io.FileDescriptor fd) throws ErrnoException {
+        return com.macapk.loader.OsCalls.nameOf("getsockname", fd);
+    }
+    public static java.net.SocketAddress getpeername(java.io.FileDescriptor fd) throws ErrnoException {
+        return com.macapk.loader.OsCalls.nameOf("getpeername", fd);
+    }
+    public static int sendto(java.io.FileDescriptor fd, java.nio.ByteBuffer buffer, int flags,
+            java.net.InetAddress inetAddress, int port) throws ErrnoException, java.net.SocketException {
+        return com.macapk.loader.OsCalls.sendto(fd, buffer, flags, inetAddress, port);
+    }
+    public static int sendto(java.io.FileDescriptor fd, byte[] bytes, int byteOffset, int byteCount, int flags,
+            java.net.InetAddress inetAddress, int port) throws ErrnoException, java.net.SocketException {
+        return com.macapk.loader.OsCalls.sendto(fd, bytes, byteOffset, byteCount, flags, inetAddress, port);
+    }
+    public static int sendto(java.io.FileDescriptor fd, byte[] bytes, int byteOffset, int byteCount, int flags,
+            java.net.SocketAddress address) throws ErrnoException, java.net.SocketException {
+        return com.macapk.loader.OsCalls.sendto(fd, bytes, byteOffset, byteCount, flags, address);
+    }
+    public static int recvfrom(java.io.FileDescriptor fd, java.nio.ByteBuffer buffer, int flags,
+            java.net.InetSocketAddress srcAddress) throws ErrnoException, java.net.SocketException {
+        return com.macapk.loader.OsCalls.recvfrom(fd, buffer, flags, srcAddress);
+    }
+    public static int recvfrom(java.io.FileDescriptor fd, byte[] bytes, int byteOffset, int byteCount, int flags,
+            java.net.InetSocketAddress srcAddress) throws ErrnoException, java.net.SocketException {
+        return com.macapk.loader.OsCalls.recvfrom(fd, bytes, byteOffset, byteCount, flags, srcAddress);
+    }
+    public static int sendmsg(java.io.FileDescriptor fd, StructMsghdr msg, int flags)
+            throws ErrnoException, java.net.SocketException {
+        return com.macapk.loader.OsCalls.sendmsg(fd, msg, flags);
+    }
+    public static int recvmsg(java.io.FileDescriptor fd, StructMsghdr msg, int flags)
+            throws ErrnoException, java.net.SocketException {
+        return com.macapk.loader.OsCalls.recvmsg(fd, msg, flags);
+    }
+    public static int getsockoptByte(java.io.FileDescriptor fd, int level, int option) throws ErrnoException {
+        return com.macapk.loader.OsCalls.getsockoptByte(fd, level, option);
+    }
+    public static int getsockoptInt(java.io.FileDescriptor fd, int level, int option) throws ErrnoException {
+        return com.macapk.loader.OsCalls.getsockoptInt(fd, level, option);
+    }
+    public static java.net.InetAddress getsockoptInAddr(java.io.FileDescriptor fd, int level, int option)
+            throws ErrnoException {
+        return com.macapk.loader.OsCalls.getsockoptInAddr(fd, level, option);
+    }
+    public static StructLinger getsockoptLinger(java.io.FileDescriptor fd, int level, int option)
+            throws ErrnoException {
+        return com.macapk.loader.OsCalls.getsockoptLinger(fd, level, option);
+    }
+    public static StructTimeval getsockoptTimeval(java.io.FileDescriptor fd, int level, int option)
+            throws ErrnoException {
+        return com.macapk.loader.OsCalls.getsockoptTimeval(fd, level, option);
+    }
+    public static StructUcred getsockoptUcred(java.io.FileDescriptor fd, int level, int option) throws ErrnoException {
+        return com.macapk.loader.OsCalls.getsockoptUcred(fd, level, option);
+    }
+    public static void setsockoptByte(java.io.FileDescriptor fd, int level, int option, int value)
+            throws ErrnoException {
+        com.macapk.loader.OsCalls.setsockoptByte(fd, level, option, value);
+    }
+    public static void setsockoptInt(java.io.FileDescriptor fd, int level, int option, int value)
+            throws ErrnoException {
+        com.macapk.loader.OsCalls.setsockoptInt(fd, level, option, value);
+    }
+    public static void setsockoptIpMreqn(java.io.FileDescriptor fd, int level, int option, int value)
+            throws ErrnoException {
+        com.macapk.loader.OsCalls.setsockoptIpMreqn(fd, level, option, value);
+    }
+    public static void setsockoptIfreq(java.io.FileDescriptor fd, int level, int option, String value)
+            throws ErrnoException {
+        com.macapk.loader.OsCalls.setsockoptIfreq(fd, level, option, value);
+    }
+    public static void setsockoptGroupReq(java.io.FileDescriptor fd, int level, int option, StructGroupReq value)
+            throws ErrnoException {
+        com.macapk.loader.OsCalls.setsockoptGroupReq(fd, level, option, value);
+    }
+    public static void setsockoptLinger(java.io.FileDescriptor fd, int level, int option, StructLinger value)
+            throws ErrnoException {
+        com.macapk.loader.OsCalls.setsockoptLinger(fd, level, option, value);
+    }
+    public static void setsockoptTimeval(java.io.FileDescriptor fd, int level, int option, StructTimeval value)
+            throws ErrnoException {
+        com.macapk.loader.OsCalls.setsockoptTimeval(fd, level, option, value);
+    }
+    public static java.net.InetAddress ioctlInetAddress(java.io.FileDescriptor fd, int cmd, String interfaceName)
+            throws ErrnoException {
+        return com.macapk.loader.OsCalls.ioctlInetAddress(fd, cmd, interfaceName);
+    }
+
+    public static java.net.InetAddress[] android_getaddrinfo(String node, StructAddrinfo hints, int netId)
+            throws GaiException {
+        return com.macapk.loader.OsCalls.getaddrinfo(node, hints, netId);
+    }
+    public static String getnameinfo(java.net.InetAddress address, int flags) throws GaiException {
+        return com.macapk.loader.OsCalls.getnameinfo(address, flags);
+    }
+    public static String gai_strerror(int error) { return com.macapk.loader.OsCalls.gai_strerror(error); }
+    public static java.net.InetAddress inet_pton(int family, String address) {
+        return com.macapk.loader.OsCalls.inet_pton(family, address);
+    }
+    public static StructIfaddrs[] getifaddrs() throws ErrnoException { return com.macapk.loader.OsCalls.getifaddrs(); }
+    public static String if_indextoname(int index) { return com.macapk.loader.OsCalls.if_indextoname(index); }
+    public static int if_nametoindex(String name) { return com.macapk.loader.OsCalls.if_nametoindex(name); }
+
+    public static int getpgid(int pid) throws ErrnoException { return com.macapk.loader.OsCalls.ids("getpgid", pid); }
+    public static void setpgid(int pid, int pgid) throws ErrnoException {
+        com.macapk.loader.OsCalls.ids("setpgid", pid, pgid);
+    }
+    public static int setsid() throws ErrnoException { return com.macapk.loader.OsCalls.ids("setsid"); }
+    public static void setuid(int uid) throws ErrnoException { com.macapk.loader.OsCalls.ids("setuid", uid); }
+    public static void seteuid(int uid) throws ErrnoException { com.macapk.loader.OsCalls.ids("seteuid", uid); }
+    public static void setgid(int gid) throws ErrnoException { com.macapk.loader.OsCalls.ids("setgid", gid); }
+    public static void setegid(int gid) throws ErrnoException { com.macapk.loader.OsCalls.ids("setegid", gid); }
+    public static void setreuid(int ruid, int euid) throws ErrnoException {
+        com.macapk.loader.OsCalls.ids("setreuid", ruid, euid);
+    }
+    public static void setregid(int rgid, int egid) throws ErrnoException {
+        com.macapk.loader.OsCalls.ids("setregid", rgid, egid);
+    }
+    public static void kill(int pid, int signal) throws ErrnoException { com.macapk.loader.OsCalls.kill(pid, signal); }
+    public static int waitpid(int pid, Int32Ref status, int options) throws ErrnoException {
+        return com.macapk.loader.OsCalls.waitpid(pid, status, options);
+    }
+    public static void execv(String filename, String[] argv) throws ErrnoException {
+        com.macapk.loader.OsCalls.execv(filename, argv);
+    }
+    public static void execve(String filename, String[] argv, String[] envp) throws ErrnoException {
+        com.macapk.loader.OsCalls.execve(filename, argv, envp);
+    }
+    public static String[] environ() { return com.macapk.loader.OsCalls.environ(); }
+    public static StructPasswd getpwnam(String name) throws ErrnoException {
+        return com.macapk.loader.OsCalls.getpwnam(name);
+    }
+    public static StructPasswd getpwuid(int uid) throws ErrnoException {
+        return com.macapk.loader.OsCalls.getpwuid(uid);
+    }
+    public static StructRlimit getrlimit(int resource) throws ErrnoException {
+        return com.macapk.loader.OsCalls.getrlimit(resource);
+    }
+    public static String strsignal(int signal) { return com.macapk.loader.OsCalls.strsignal(signal); }
+    public static StructCapUserData[] capget(StructCapUserHeader hdr) throws ErrnoException {
+        return com.macapk.loader.OsCalls.capget(hdr);
+    }
+    public static void capset(StructCapUserHeader hdr, StructCapUserData[] data) throws ErrnoException {
+        com.macapk.loader.OsCalls.capset(hdr, data);
+    }
+
     /** strerror(3) in Bionic's words, which ErrnoException's message ends with. */
     public static String strerror(int errno) {
         switch (errno) {

@@ -1215,6 +1215,18 @@ jobs:
             --java-test "$(cygpath -w build/java/android-framework.jar);$(cygpath -w stage/lib/aosp-resources.jar);$(cygpath -w build/data-classes-test)" \
             com.macapk.loader.DataClassesTest "$(cygpath -w "$RUNNER_TEMP/data-classes")" | tee data-classes-test.log
           grep -q "ALL PASSED" data-classes-test.log
+      - name: Run the Os test
+        run: |
+          # android.system.Os on the shim's own functions (com.macapk.loader.OsCalls), as an app calls it:
+          # files, pipes (through java.io's streams too), poll, mmap, TCP, UDP and AF_UNIX sockets, names,
+          # the process and its user, and the errno each refusal has. In winapk-runtime (--java-test).
+          export JAVA_HOME="$(cygpath -u "$JAVA_HOME")"
+          cp="$(cygpath -w stage/lib/aosp-app.jar);$(cygpath -w build/java/android-framework.jar);$(cygpath -w stage/lib/macapk-loader.jar);$(cygpath -w stage/lib/aosp-resources.jar)"
+          "$JAVA_HOME/bin/javac" -encoding UTF-8 -cp "$cp" -d build/os-test windows/test/java/com/macapk/loader/OsTest.java
+          MACAPK_LOG_LEVEL=7 ./stage/bin/winapk-runtime.exe --data "$(cygpath -w "$PWD/jtdata")" \
+            --java-test "$(cygpath -w build/java/android-framework.jar);$(cygpath -w stage/lib/aosp-resources.jar);$(cygpath -w build/os-test)" \
+            com.macapk.loader.OsTest "$(cygpath -w "$RUNNER_TEMP/os")" | tee os-test.log
+          grep -q "ALL PASSED" os-test.log
       - name: Run the PBE providers test
         run: |
           # The password-based crypto Android answers from BC (PBEWithMD5AndDES with any salt, the
