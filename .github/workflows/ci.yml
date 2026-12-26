@@ -1209,7 +1209,7 @@ jobs:
           # aosp-resources.jar, after the framework: libcore's
           # Linux, which ErrnoException's message asks for the error's text.
           export JAVA_HOME="$(cygpath -u "$JAVA_HOME")"
-          cp="$(cygpath -w stage/lib/aosp-app.jar);$(cygpath -w build/java/android-framework.jar);$(cygpath -w stage/lib/macapk-loader.jar)"
+          cp="$(cygpath -w stage/lib/aosp-app.jar);$(cygpath -w build/java/android-framework.jar);$(cygpath -w stage/lib/macapk-loader.jar);$(cygpath -w stage/lib/aosp-graphics.jar)"
           "$JAVA_HOME/bin/javac" -cp "$cp" -d build/data-classes-test windows/test/java/com/macapk/loader/DataClassesTest.java
           MACAPK_LOG_LEVEL=7 ./stage/bin/winapk-runtime.exe --data "$(cygpath -w "$PWD/jtdata")" \
             --java-test "$(cygpath -w build/java/android-framework.jar);$(cygpath -w stage/lib/aosp-resources.jar);$(cygpath -w build/data-classes-test)" \

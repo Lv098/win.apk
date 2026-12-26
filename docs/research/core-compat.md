@@ -345,6 +345,37 @@ managed profile's quick contact. Android 16's
 `is80211azNtbResponder` are not in AOSP 14's classes; an app is presented
 Android 14 (#496), so it does not look for them.
 
+### Done, 2026-12-26: the SDK's missing classes, network, job and channel records
+
+Counted this time from the SDK's side: every public class, method and
+non-constant field of API 34's `android.jar` that the staged jars lack (a
+missing constant matters only to reflection, compilers copy its value). It was
+1,204 (448 classes, 739 methods, 17 fields), and is 912 (307, 589 and 16) with
+`Os`'s calls above; 276 of what is left are a `toString`, `equals`, `hashCode`
+or `finalize` that a class does not declare itself.
+
+- **Classes Win.apk had none of**, a `NoClassDefFoundError` in an app
+  (`SDK_TAKE`): TV inputs, `BlobStoreManager`, `PeopleManager`, `MediaSession2`,
+  Passpoint and `SoftApConfiguration`, LE audio, MTP, `DeviceAdminInfo`,
+  `CloudMediaProvider`, `Notification.WearableExtender` and `CarExtender`... No
+  service of theirs runs, so their managers are not handed out, as on a phone
+  without the feature.
+- **45 more own classes deleted**: `NetworkCapabilities`, `NetworkRequest`,
+  `NetworkInfo`, `NsdServiceInfo`, `JobInfo`, `NotificationChannel`,
+  `Location`, `MediaMetadata`, `android.sax`, the companion device's filters
+  and others. What was wrong: `new NetworkCapabilities()` answered for the
+  host's network (empty now; `ConnectivityManager` fills the one it hands out),
+  an Ethernet network's `NetworkInfo` was named `MOBILE`, and an action's
+  builder ignored the extender it was given.
+
+Still absent: health connect's, the ad services', IKE, EAP and VCN, IMS, MBMS
+and the SDK sandbox's (about 1.7 MB of classes for services a PC has none of),
+and `android.net.sip` and `android.net.rtp`, which android-all 14 lacks too.
+How it differs from a phone still: `registerNetworkCallback` and
+`requestNetwork` do not look at what the request asks for (but for a
+`WifiNetworkSpecifier`): any request is answered with the host's one network,
+where a phone with no mobile network leaves a request for one unanswered.
+
 ## 6. AOSP's manifest parser in place of `Manifest.java`: feasibility
 
 `runtime/java/com/macapk/loader/Manifest.java` (2,813 lines, a DOM reader with

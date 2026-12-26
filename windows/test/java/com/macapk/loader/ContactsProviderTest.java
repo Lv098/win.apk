@@ -202,7 +202,7 @@ public final class ContactsProviderTest {
         check(count(cr.query(Email.CONTENT_URI, null, Email.ADDRESS + "=?", new String[]{"john@example.com"}, null)) == 1,
               "Email.CONTENT_URI with a selection");
         check("John Smith".equals(first(cr.query(Uri.withAppendedPath(Email.CONTENT_LOOKUP_URI, Uri.encode("JOHN@example.com")),
-                null, null, null, null), Email.DISPLAY_NAME)), "Email lookup, case aside");
+                null, null, null, null), ContactsContract.Contacts.DISPLAY_NAME)), "Email lookup, case aside");
         check("John Smith".equals(first(cr.query(Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
                 Uri.encode("054-1234567")), new String[]{ContactsContract.PhoneLookup.DISPLAY_NAME}, null, null, null),
                 ContactsContract.PhoneLookup.DISPLAY_NAME)), "PhoneLookup matches the national form");
