@@ -193,7 +193,7 @@ SDK_TAKE+='|android/app/Notification[$](WearableExtender|CarExtender|Action[$](E
 
 # What the parser, the package records and the permission check below them name.
 SDK_TAKE+='|android/content/pm/(SigningDetails|VerifierInfo|DataLoaderParams|DataLoaderParamsParcel|IDataLoaderStatusListener|IPackageLoadingProgressCallback)'
-SDK_TAKE+='|android/os/incremental/(I[A-Za-z0-9]*|PerUidReadTimeouts|StorageHealthCheckParams|V4Signature)|android/util/PackageUtils'
+SDK_TAKE+='|android/os/incremental/(I[A-Za-z0-9]*|PerUidReadTimeouts|StorageHealthCheckParams|V4Signature)|android/util/PackageUtils|com/android/internal/util/Parcelling'
 SDK_TAKE+='|android/permission/(IPermissionChecker|PermissionCheckerManager)|android/compat/Compatibility|com/android/internal/compat/[A-Za-z]*'
 SDK_TAKE+='|android/internal/modules/utils/build/(SdkLevel|UnboundedSdkLevel)|libcore/io/(AsynchronousCloseMonitor|IoBridge|Streams)|libcore/util/ArrayUtils'
 

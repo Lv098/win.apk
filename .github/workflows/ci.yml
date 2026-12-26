@@ -1535,7 +1535,7 @@ jobs:
           # the part between an offset and a length, read without moving or closing the descriptor, as
           # libandroidfw reads it (Play services' modules add their APK's resources this way).
           export JAVA_HOME="$(cygpath -u "$JAVA_HOME")"
-          cp="$(cygpath -w stage/lib/aosp-resources.jar);$(cygpath -w build/java/android-framework.jar);$(cygpath -w stage/lib/macapk-loader.jar)"
+          cp="$(cygpath -w stage/lib/aosp-app.jar);$(cygpath -w stage/lib/aosp-resources.jar);$(cygpath -w build/java/android-framework.jar);$(cygpath -w stage/lib/macapk-loader.jar)"
           "$JAVA_HOME/bin/javac" -cp "$cp" -d build/apkassets-fd-test windows/test/java/com/winapk/aospres/ApkAssetsFdTest.java
           "$JAVA_HOME/bin/java" -cp "$cp;$(cygpath -w build/apkassets-fd-test)" com.winapk.aospres.ApkAssetsFdTest \
             "$(cygpath -w stage/bin/aosp/framework-res-34.apk)" | tee apkassets-fd-test.log
