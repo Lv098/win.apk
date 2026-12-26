@@ -240,19 +240,27 @@ public class ConnectivityManager {
      *  thread the app asked for. */
     private static final class Reg {
         final NetworkCallback cb; final android.os.Handler handler;
-        /** The connectivity state this callback was told at
-         *  registration. If the pump's FIRST edge for this callback would report
-         *  that same state, the callback has already been told and replaying it
-         *  would deliver onAvailable twice with no onLost between -- which breaks
-         *  the contract for anything counting transitions. Comparing STATE is
-         *  exact; comparing tick numbers is not, because registration and the
-         *  pump run concurrently and a tick boundary does not say which side of
-         *  the transition the registration landed on. */
-        final boolean bornOffline;
-        volatile boolean sawEdge;
-        Reg(NetworkCallback cb, android.os.Handler handler, boolean bornOffline) {
-            this.cb = cb; this.handler = handler; this.bornOffline = bornOffline;
+        final NetworkRequest request;  // null: the default network, whatever it is
+        /** Whether this callback was last told that its network is there: at registration, then by the
+         *  pump, which tells it only of a change. Registration and the pump run concurrently, and the
+         *  state it was told is exact where a tick is not. */
+        volatile boolean up;
+        Reg(NetworkCallback cb, android.os.Handler handler, NetworkRequest request, boolean up) {
+            this.cb = cb; this.handler = handler; this.request = request; this.up = up;
         }
+    }
+
+    /** Whether a network with these capabilities, the host's, answers `request` (null: any does): the
+     *  transports it names (one of them) and every capability, as ConnectivityService matches them. One
+     *  difference from a phone: a request for Wi-Fi is answered by a wired connection too (or a VPN's),
+     *  since a phone's apps ask for Wi-Fi where they mean "not mobile data", and a PC on a cable would be
+     *  offline to them. The capabilities the callback gets name the real transport. */
+    public static boolean satisfies(NetworkRequest request, NetworkCapabilities host) {
+        if (request == null || request.canBeSatisfiedBy(host)) return true;
+        if (host.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) return false;
+        NetworkCapabilities wifi = new NetworkCapabilities(host);
+        wifi.addTransportType(NetworkCapabilities.TRANSPORT_WIFI);
+        return request.canBeSatisfiedBy(wifi);
     }
 
     /** AOSP posts every callback through a Handler, so delivery never precedes
@@ -310,40 +318,38 @@ public class ConnectivityManager {
                     nowOffline = offline();
                     nowTransport = nowOffline ? -1 : MacApkHostNetwork.get().transport;
                 } catch (Throwable t) { continue; }
-                boolean lost    = nowOffline && !sLastOffline;
-                boolean gained  = !nowOffline && sLastOffline;
                 // A transport change with no connectivity gap is AOSP's
                 // onCapabilitiesChanged, not a new network.
                 boolean changed = !nowOffline && !sLastOffline && nowTransport != sLastTransport;
                 sLastOffline = nowOffline; sLastTransport = nowTransport;
-                if (!lost && !gained && !changed) continue;
+                final NetworkCapabilities cap;
+                try { cap = nowOffline ? null : MacApkHostNetwork.capabilities(); }
+                catch (Throwable t) { continue; }
+                int told = 0;
                 for (final Reg r : sRegs) {
-                    // Suppress only the FIRST edge, and only when it reports the
-                    // state this callback was already told at registration.
-                    if (!r.sawEdge) {
-                        r.sawEdge = true;
-                        if (nowOffline == r.bornOffline) continue;
-                    }
-                    if (lost) {
+                    boolean up = cap != null && satisfies(r.request, cap);
+                    if (up == r.up && !(up && changed)) continue;
+                    told++;
+                    final boolean gained = up && !r.up;
+                    r.up = up;
+                    if (!up) {
                         deliver(r, new Runnable() { @Override public void run() { r.cb.onLost(new Network()); } });
-                    } else {
-                        final Network n = new Network();
-                        final NetworkCapabilities cap = MacApkHostNetwork.capabilities();
-                        // A regained network is a NEW availability: the same
-                        // four-callback sequence as registration (see
-                        // registerDefaultNetworkCallback for the AOSP citation
-                        // and why onBlockedStatusChanged must be among them).
-                        if (gained) deliver(r, new Runnable() { @Override public void run() {
-                            r.cb.onAvailable(n); r.cb.onCapabilitiesChanged(n, cap);
-                            r.cb.onLinkPropertiesChanged(n, MacApkHostNetwork.linkProperties());
-                            r.cb.onBlockedStatusChanged(n, false); } });
-                        else        deliver(r, new Runnable() { @Override public void run() {
-                            r.cb.onCapabilitiesChanged(n, cap); } });
+                        continue;
                     }
+                    final Network n = new Network();
+                    // A regained network is a NEW availability: the same
+                    // four-callback sequence as registration (see
+                    // registerDefaultNetworkCallback for the AOSP citation
+                    // and why onBlockedStatusChanged must be among them).
+                    if (gained) deliver(r, new Runnable() { @Override public void run() {
+                        r.cb.onAvailable(n); r.cb.onCapabilitiesChanged(n, cap);
+                        r.cb.onLinkPropertiesChanged(n, MacApkHostNetwork.linkProperties());
+                        r.cb.onBlockedStatusChanged(n, false); } });
+                    else        deliver(r, new Runnable() { @Override public void run() {
+                        r.cb.onCapabilitiesChanged(n, cap); } });
                 }
-                com.macapk.loader.NativeLog.i("Connectivity", "network edge: "
-                    + (lost ? "LOST" : gained ? "AVAILABLE" : "CAPABILITIES")
-                    + " -> " + sRegs.size() + " callback(s)");
+                if (told > 0) com.macapk.loader.NativeLog.i("Connectivity", "network edge: "
+                    + (nowOffline ? "offline" : "transport " + nowTransport) + " -> " + told + " callback(s)");
             }
         } }, "macapk-connectivity");
         sPump.setDaemon(true);
@@ -358,7 +364,15 @@ public class ConnectivityManager {
     public void registerDefaultNetworkCallback(NetworkCallback cb) {
         registerDefaultNetworkCallback(cb, getDefaultHandler());
     }
-    public void registerDefaultNetworkCallback(final NetworkCallback cb, android.os.Handler handler) {
+    public void registerDefaultNetworkCallback(NetworkCallback cb, android.os.Handler handler) {
+        register(null, cb, handler, 0);
+    }
+
+    /** One registration, for the networks `request` asks for (null: the default one). While there is none
+     *  the callback hears nothing, as on a phone, until one comes; with a timeout (requestNetwork's) it
+     *  hears onUnavailable then, and is released. */
+    private void register(NetworkRequest request, final NetworkCallback cb, android.os.Handler handler,
+            int timeoutMs) {
         if (cb == null) return;
         if (handler == null) handler = getDefaultHandler();
         // AOSP throws IllegalArgumentException("NetworkCallback was already
@@ -366,7 +380,8 @@ public class ConnectivityManager {
         // same callback receives every edge twice, forever.
         for (Reg r : sRegs) if (r.cb == cb) return;
         final boolean bornOffline = offline();
-        Reg reg = new Reg(cb, handler, bornOffline);
+        final boolean satisfied = !bornOffline && satisfies(request, MacApkHostNetwork.capabilities());
+        final Reg reg = new Reg(cb, handler, request, satisfied);
         sRegs.add(reg);
         startPump();
         if (bornOffline) {
@@ -375,6 +390,14 @@ public class ConnectivityManager {
             deliver(reg, new Runnable() { @Override public void run() {
                 cb.onUnavailable();
                 cb.onLost(new Network()); } });
+            return;
+        }
+        if (!satisfied) {
+            if (timeoutMs > 0) {
+                handler.postDelayed(() -> {
+                    if (!reg.up && sRegs.remove(reg)) cb.onUnavailable();
+                }, timeoutMs);
+            }
             return;
         }
         // AOSP delivers FOUR callbacks for an already-up network, in this
@@ -416,14 +439,15 @@ public class ConnectivityManager {
     // A method declared (Ljava/lang/Object;...) would NOT bind to that site
     // (NoSuchMethodError). v1.0.406: matched the AOSP signature exactly.
     public void registerNetworkCallback(NetworkRequest request, NetworkCallback cb) {
-        registerDefaultNetworkCallback(cb);
+        register(request, cb, getDefaultHandler(), 0);
     }
     public void registerNetworkCallback(NetworkRequest request, NetworkCallback cb, android.os.Handler handler) {
-        registerDefaultNetworkCallback(cb, handler);
+        register(request, cb, handler, 0);
     }
     // A request with a WifiNetworkSpecifier asks to join that Wi-Fi network (a device's own hotspot):
     // WifiNetworkRequests, which asks the user and joins it as AOSP's WifiNetworkFactory does. Any other
-    // request is served by the host's one default network, already up: onAvailable at once.
+    // request is served by the host's one default network when that is what it asks for (satisfies): a request
+    // for mobile data on a PC with none waits, as on a phone with none.
     public void requestNetwork(NetworkRequest request, NetworkCallback cb) {
         requestNetwork(request, cb, getDefaultHandler());
     }
@@ -432,25 +456,23 @@ public class ConnectivityManager {
             WifiNetworkRequests.request(request, cb, handler != null ? handler : getDefaultHandler(), 0);
             return;
         }
-        registerDefaultNetworkCallback(cb, handler);
+        register(request, cb, handler, 0);
     }
     // AOSP requestNetwork(request, callback, timeoutMs): onUnavailable if no
-    // matching network is up in time. The default network is always up, so
-    // such a request is satisfied at once and the timeout never elapses
-    // (common SDK pattern: "request a network for N ms, then give up"); a
-    // Wi-Fi specifier's network may not come in time.
+    // matching network is up in time (common SDK pattern: "request a network
+    // for N ms, then give up": mobile data, to identify the subscriber by).
     public void requestNetwork(NetworkRequest request, NetworkCallback cb, int timeoutMs) {
         requestNetwork(request, cb, getDefaultHandler(), timeoutMs);
     }
     public void requestNetwork(NetworkRequest request, NetworkCallback cb,
                                android.os.Handler handler, int timeoutMs) {
+        // AOSP checkTimeout's refusal.
+        if (timeoutMs <= 0) throw new IllegalArgumentException("Non-positive timeoutMs: " + timeoutMs);
         if (WifiNetworkRequests.handles(request)) {
-            // AOSP checkTimeout's refusal.
-            if (timeoutMs <= 0) throw new IllegalArgumentException("Non-positive timeoutMs: " + timeoutMs);
             WifiNetworkRequests.request(request, cb, handler != null ? handler : getDefaultHandler(), timeoutMs);
             return;
         }
-        registerDefaultNetworkCallback(cb, handler);
+        register(request, cb, handler, timeoutMs);
     }
     // The PendingIntent forms: ConnectivityService sends the operation, with EXTRA_NETWORK and
     // EXTRA_NETWORK_REQUEST, when a network that satisfies the request is available; a request (not a
@@ -492,7 +514,7 @@ public class ConnectivityManager {
             }
         };
         synchronized (sOperations) { sOperations.put(operation, cb); }
-        registerDefaultNetworkCallback(cb);
+        register(request, cb, getDefaultHandler(), 0);
     }
 
     /** AOSP stops delivering to this callback. Previously a no-op, which was
@@ -627,7 +649,9 @@ public class ConnectivityManager {
     }
 
     public void registerBestMatchingNetworkCallback(android.net.NetworkRequest request,
-            NetworkCallback networkCallback, android.os.Handler handler) { }
+            NetworkCallback networkCallback, android.os.Handler handler) {
+        register(request, networkCallback, handler, 0);
+    }
 
     /** Mac.apk-only (not AOSP API): the host's Wi-Fi HARDWARE presence, for
      *  PackageManager's FEATURE_WIFI answer. See MacApkHostNetwork.hasWifiHardware. */

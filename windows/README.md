@@ -4790,7 +4790,9 @@ every such change is listed here:
   `android/sax/`; `android/service/voice/VisibleActivityInfo.java`,
   `android/telephony/PreciseDataConnectionState.java`, `mbms/ServiceInfo.java`. For them:
   - `android/net/MacApkHostNetwork.java`: `capabilities`, the host network's; `ConnectivityManager.java`:
-    `networkInfo`, `getNetworkTypeName` (an Ethernet network was named `MOBILE`); `Network.java`: `getNetId`;
+    `networkInfo`, `getNetworkTypeName` (an Ethernet network was named `MOBILE`); a network
+    request is answered only by a network it asks for (`satisfies`; a wired one answers for Wi-Fi too), and with a
+    timeout gets `onUnavailable`; `Network.java`: `getNetId`;
     `WifiNetworkRequests.java`, `wifi/WifiManager.java`, `wifi/p2p/WifiP2pManager.java`,
     `content/pm/verify/domain/DomainVerificationManager.java` fill AOSP's.
   - Hidden members they call: `android/os/BaseBundle.java` (`kindofEquals`; `isDefinitelyEmpty` no longer

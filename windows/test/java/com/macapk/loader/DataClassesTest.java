@@ -241,6 +241,52 @@ public class DataClassesTest {
                 parceled(nsd, android.net.nsd.NsdServiceInfo.CREATOR).getHost());
     }
 
+    static NetworkRequest over(int transport) {
+        return new NetworkRequest.Builder().addTransportType(transport).build();
+    }
+
+    /** Which requests the PC's network answers, and what a request it does not answer hears. */
+    static void networkRequests() throws Exception {
+        NetworkCapabilities cable = new NetworkCapabilities();
+        cable.addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET);
+        cable.addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VCN_MANAGED);
+        eq("a cable answers for Ethernet", true,
+                ConnectivityManager.satisfies(over(NetworkCapabilities.TRANSPORT_ETHERNET), cable));
+        eq("a cable answers for Wi-Fi", true,
+                ConnectivityManager.satisfies(over(NetworkCapabilities.TRANSPORT_WIFI), cable));
+        eq("a cable is no mobile network", false,
+                ConnectivityManager.satisfies(over(NetworkCapabilities.TRANSPORT_CELLULAR), cable));
+        eq("nor unmetered when it is not said to be", false, ConnectivityManager.satisfies(new NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED).build(), cable));
+        NetworkCapabilities mobile = new NetworkCapabilities(cable);
+        mobile.removeTransportType(NetworkCapabilities.TRANSPORT_ETHERNET);
+        mobile.addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR);
+        eq("mobile data does not answer for Wi-Fi", false,
+                ConnectivityManager.satisfies(over(NetworkCapabilities.TRANSPORT_WIFI), mobile));
+
+        ConnectivityManager cm = new ConnectivityManager();
+        NetworkCapabilities host = cm.getNetworkCapabilities(cm.getActiveNetwork());
+        eq("a timeout of 0", "IllegalArgumentException: Non-positive timeoutMs: 0", outcome(() -> {
+            cm.requestNetwork(over(NetworkCapabilities.TRANSPORT_WIFI), new ConnectivityManager.NetworkCallback(), 0);
+            return null;
+        }));
+        if (host == null || host.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) return;
+        java.util.concurrent.BlockingQueue<String> heard = new java.util.concurrent.LinkedBlockingQueue<>();
+        cm.requestNetwork(over(NetworkCapabilities.TRANSPORT_CELLULAR), told(heard), 300);
+        eq("a request for mobile data, timed out", "unavailable", heard.poll(5, java.util.concurrent.TimeUnit.SECONDS));
+        cm.requestNetwork(over(NetworkCapabilities.TRANSPORT_WIFI), told(heard), 300);
+        eq("a request for Wi-Fi", "available", heard.poll(5, java.util.concurrent.TimeUnit.SECONDS));
+        eq("and nothing more", null, heard.poll(1, java.util.concurrent.TimeUnit.SECONDS));
+    }
+
+    static ConnectivityManager.NetworkCallback told(java.util.Queue<String> heard) {
+        return new ConnectivityManager.NetworkCallback() {
+            @Override public void onAvailable(android.net.Network n) { heard.add("available"); }
+            @Override public void onUnavailable() { heard.add("unavailable"); }
+            @Override public void onLost(android.net.Network n) { heard.add("lost"); }
+        };
+    }
+
     static void requests() {
         android.location.Location l = new android.location.Location("gps");
         l.setLatitude(31.5);
@@ -349,6 +395,7 @@ public class DataClassesTest {
         scanFilter();
         contracts();
         capabilities();
+        networkRequests();
         requests();
         extenders();
         saxElements();

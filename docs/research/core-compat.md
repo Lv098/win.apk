@@ -371,10 +371,12 @@ or `finalize` that a class does not declare itself.
 Still absent: health connect's, the ad services', IKE, EAP and VCN, IMS, MBMS
 and the SDK sandbox's (about 1.7 MB of classes for services a PC has none of),
 and `android.net.sip` and `android.net.rtp`, which android-all 14 lacks too.
-How it differs from a phone still: `registerNetworkCallback` and
-`requestNetwork` do not look at what the request asks for (but for a
-`WifiNetworkSpecifier`): any request is answered with the host's one network,
-where a phone with no mobile network leaves a request for one unanswered.
+`registerNetworkCallback` and `requestNetwork` look at what the request asks for
+now that AOSP's `NetworkRequest` can say it (`ConnectivityManager.satisfies`):
+any request was answered with the host's one network, so an app that asked for
+mobile data to identify its subscriber went ahead on a PC with none. One
+difference from a phone is kept: a wired connection answers a request for Wi-Fi
+too, or an app that asks for Wi-Fi only would be offline on a PC on a cable.
 
 ## 6. AOSP's manifest parser in place of `Manifest.java`: feasibility
 
