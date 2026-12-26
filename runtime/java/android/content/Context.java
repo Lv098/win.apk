@@ -2182,6 +2182,10 @@ public abstract class Context {
         return applicationForStarts().bindService(intent, conn, flags);
     }
     /** AOSP bindServiceAsUser: one user here, so bindService. */
+    public boolean bindServiceAsUser(Intent intent, ServiceConnection conn, BindServiceFlags flags,
+                                     android.os.UserHandle user) {
+        return bindServiceAsUser(intent, conn, (int) flags.getValue(), user);
+    }
     public boolean bindServiceAsUser(Intent intent, ServiceConnection conn, int flags,
                                      android.os.UserHandle user) {
         return applicationForStarts().bindService(intent, conn, flags);

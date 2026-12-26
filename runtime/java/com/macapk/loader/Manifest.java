@@ -543,6 +543,16 @@ public final class Manifest {
         return aosp == null ? null : aosp.applicationInfo(flags);
     }
 
+    /** A `<property>` of the application (no class name) or of a component, and every one of a name on
+     *  a kind of element; none where AOSP did not parse the file. */
+    android.content.pm.PackageManager.Property property(String name, String className) {
+        return aosp == null ? null : aosp.property(name, className);
+    }
+
+    java.util.List<android.content.pm.PackageManager.Property> properties(String name, int kind) {
+        return aosp == null ? new java.util.ArrayList<>() : aosp.properties(name, kind);
+    }
+
     android.content.pm.ActivityInfo activityInfo(String name, long flags, android.content.pm.ApplicationInfo app) {
         return aosp == null ? null : aosp.activityInfo(name, flags, app);
     }

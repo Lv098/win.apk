@@ -46,6 +46,23 @@ public class DropBoxManager {
                  text == null ? new byte[0] : text.getBytes(java.nio.charset.StandardCharsets.UTF_8),
                  IS_TEXT);
         }
+        /** AOSP keeps the descriptor and reads it when asked; here it is read at once. */
+        public Entry(String tag, long millis, android.os.ParcelFileDescriptor data, int flags) {
+            this(tag, millis, bytes(data), flags);
+        }
+        public Entry(String tag, long millis, java.io.File data, int flags) throws java.io.IOException {
+            this(tag, millis, java.nio.file.Files.readAllBytes(data.toPath()), flags);
+        }
+
+        private static byte[] bytes(android.os.ParcelFileDescriptor data) {
+            if (data == null) return null;
+            try (java.io.InputStream in = new android.os.ParcelFileDescriptor.AutoCloseInputStream(data)) {
+                return in.readAllBytes();
+            } catch (java.io.IOException e) {
+                return null;
+            }
+        }
+
         public Entry(String tag, long millis, byte[] data, int flags) {
             mTag = tag;
             mTimeMillis = millis;

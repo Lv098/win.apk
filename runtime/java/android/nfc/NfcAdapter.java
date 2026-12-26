@@ -94,6 +94,8 @@ public final class NfcAdapter {
 
     /** On while the reader is plugged in: a reader has no off switch. */
     public boolean isEnabled() { return NfcService.hasReader(); }
+    /** AOSP (API 34): where the antenna is; null when the device does not say. */
+    public NfcAntennaInfo getNfcAntennaInfo() { return null; }
     public boolean isSecureNfcEnabled() { return false; }
     public boolean isSecureNfcSupported() { return false; }
 

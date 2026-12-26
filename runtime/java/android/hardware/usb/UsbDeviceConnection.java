@@ -19,7 +19,7 @@ public class UsbDeviceConnection {
     public boolean claimInterface(UsbInterface intf, boolean force) { return false; }
     public boolean releaseInterface(UsbInterface intf) { return false; }
     public boolean setInterface(UsbInterface intf) { return false; }
-    public boolean setConfiguration(Object configuration) { return false; }
+    public boolean setConfiguration(UsbConfiguration configuration) { return false; }
 
     public int controlTransfer(int requestType, int request, int value, int index,
             byte[] buffer, int length, int timeout) { return -1; }

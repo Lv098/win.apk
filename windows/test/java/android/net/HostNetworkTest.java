@@ -53,8 +53,55 @@ public final class HostNetworkTest {
         check("an answer with junk in it keeps what is good and looks nothing up", odd.connected
                 && odd.linkAddresses.size() == 1 && odd.dnsServers.isEmpty() && odd.mtu == 0, odd.linkAddresses);
 
+        rawDns();
+
         System.out.println(failures == 0 ? "OK" : "FAILED: " + failures);
         System.exit(failures == 0 ? 0 : 1);
+    }
+
+    /** DnsResolver's raw query against a server here: the question as RFC 1035 has it, a stray message
+     *  passed over, and an answer cut short asked for again over TCP. */
+    private static void rawDns() throws Exception {
+        byte[] q = DnsResolver.question("a.example.", DnsResolver.CLASS_IN, 16);
+        check("a question for TXT", q.length == 12 + 11 + 4 && q[2] == 1 && q[5] == 1 && q[12] == 1 && q[13] == 'a'
+                && q[14] == 7 && q[22] == 0 && q[24] == 16 && q[26] == 1, java.util.Arrays.toString(q));
+        boolean refused = false;
+        try {
+            DnsResolver.question("a..example", 1, 1);
+        } catch (java.io.IOException e) {
+            refused = true;
+        }
+        check("an empty label is no name", refused, null);
+
+        java.net.InetAddress here = java.net.InetAddress.getLoopbackAddress();
+        try (java.net.ServerSocket tcp = new java.net.ServerSocket(0, 1, here);
+                java.net.DatagramSocket udp = new java.net.DatagramSocket(tcp.getLocalPort(), here)) {
+            Thread server = new Thread(() -> {
+                try {
+                    java.net.DatagramPacket p = new java.net.DatagramPacket(new byte[512], 512);
+                    udp.receive(p);
+                    byte[] m = java.util.Arrays.copyOf(p.getData(), p.getLength());
+                    m[2] = (byte) 0x83;  // an answer, cut short
+                    byte[] stray = m.clone();
+                    stray[0] ^= 1;
+                    udp.send(new java.net.DatagramPacket(stray, stray.length, p.getSocketAddress()));
+                    udp.send(new java.net.DatagramPacket(m, m.length, p.getSocketAddress()));
+                    try (java.net.Socket c = tcp.accept()) {
+                        byte[] again = new java.io.DataInputStream(c.getInputStream()).readNBytes(2 + m.length);
+                        again[4] = (byte) 0x81;
+                        again[5] = 3;  // NXDOMAIN
+                        c.getOutputStream().write(again);
+                    }
+                } catch (java.io.IOException e) {
+                    e.printStackTrace();
+                }
+            });
+            server.start();
+            byte[] answer = DnsResolver.ask(null, new java.net.InetSocketAddress(here, tcp.getLocalPort()), q);
+            check("the whole answer, over TCP", answer.length == q.length && answer[0] == q[0]
+                    && answer[2] == (byte) 0x81 && (answer[3] & 0xF) == 3, java.util.Arrays.toString(answer));
+            server.join();
+        }
     }
 
     private static MacApkHostNetwork.Snapshot wifi() {

@@ -497,6 +497,67 @@ public class DataClassesTest {
             refused = true;
         }
         eq("a socket that cannot be protected says so", true, refused);
+
+        android.util.ArrayMap<String, String> empty = android.util.ArrayMap.EMPTY;
+        boolean kept = false;
+        try {
+            empty.put("a", "b");
+        } catch (UnsupportedOperationException e) {
+            kept = true;
+        }
+        eq("ArrayMap.EMPTY stays empty", "true 0", kept + " " + empty.size());
+    }
+
+    /** A PackageManager that has these activities and nothing else. */
+    private static final class Activities extends android.content.pm.PackageManager {
+        private final List<android.content.pm.ResolveInfo> all;
+
+        Activities(List<android.content.pm.ResolveInfo> all) { this.all = all; }
+
+        @Override public List<android.content.pm.ResolveInfo> queryIntentActivities(Intent intent, int flags) {
+            return all;
+        }
+        @Override public android.content.pm.ActivityInfo getActivityInfo(android.content.ComponentName name,
+                int flags) throws NameNotFoundException {
+            for (android.content.pm.ResolveInfo ri : all) {
+                if (ri.activityInfo.name.equals(name.getClassName())) return ri.activityInfo;
+            }
+            throw new NameNotFoundException();
+        }
+        @Override public android.content.pm.PackageInfo getPackageInfo(String name, int flags) { return null; }
+        @Override public android.content.pm.ApplicationInfo getApplicationInfo(String name, int flags) { return null; }
+        @Override public android.content.pm.ServiceInfo getServiceInfo(android.content.ComponentName name,
+                int flags) { return null; }
+        @Override public android.content.pm.ProviderInfo getProviderInfo(android.content.ComponentName name,
+                int flags) { return null; }
+        @Override public int checkPermission(String permission, String packageName) { return PERMISSION_DENIED; }
+        @Override public boolean hasSystemFeature(String name) { return false; }
+        @Override public String getInstallerPackageName(String packageName) { return null; }
+    }
+
+    /** A menu's alternatives: the specific one first, then the others less the caller and "other", whose
+     *  action "edit" offers already. */
+    static void alternatives() {
+        final Intent menu = new Intent("menu");
+        final List<android.content.pm.ResolveInfo> all = new java.util.ArrayList<>();
+        for (String[] a : new String[][] { { "caller", "menu" }, { "view", "menu", "view" },
+                { "edit", "menu", "edit" }, { "other", "menu", "edit" }, { "last", "menu", "last" } }) {
+            android.content.pm.ResolveInfo ri = new android.content.pm.ResolveInfo();
+            ri.activityInfo = new android.content.pm.ActivityInfo();
+            ri.activityInfo.packageName = "p";
+            ri.activityInfo.name = a[0];
+            ri.filter = new android.content.IntentFilter();
+            for (int i = 1; i < a.length; i++) ri.filter.addAction(a[i]);
+            all.add(ri);
+        }
+        android.content.pm.PackageManager pm = new Activities(all);
+        StringBuilder out = new StringBuilder();
+        for (android.content.pm.ResolveInfo ri : pm.queryIntentActivityOptions(
+                new android.content.ComponentName("p", "caller"),
+                new Intent[] { new Intent().setClassName("p", "last") }, menu, 0)) {
+            out.append(ri.activityInfo.name).append(ri.specificIndex).append(' ');
+        }
+        eq("the alternatives", "last0 view-1 edit-1 ", out.toString());
     }
 
     public static void main(String[] args) throws Exception {
@@ -512,6 +573,7 @@ public class DataClassesTest {
         requests();
         spansAndRecords();
         managers();
+        alternatives();
         extenders();
         saxElements();
         files(new File(args[0]));

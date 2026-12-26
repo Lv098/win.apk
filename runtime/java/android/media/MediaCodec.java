@@ -627,6 +627,12 @@ public final class MediaCodec {
         mAsyncLock.notifyAll();
     }
 
+    /** AOSP (API 26): with a descrambler, which no app gets here (MediaCas has no plugin). */
+    public void configure(MediaFormat format, android.view.Surface surface, int flags,
+                          MediaDescrambler descrambler) {
+        configure(format, surface, null, flags);
+    }
+
     // Descriptor (Landroid/media/MediaFormat;Landroid/view/Surface;Landroid/media/MediaCrypto;I)V.
     public void configure(MediaFormat format, android.view.Surface surface,
                           MediaCrypto crypto, int flags) {

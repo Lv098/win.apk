@@ -18,4 +18,8 @@ public class GLDebugHelper {
      *  one is PUBLIC and part of the API surface. */
     public GLDebugHelper() { }
     public static GL wrap(GL gl, int configFlags, Writer log) { return gl; }
+    public static javax.microedition.khronos.egl.EGL wrap(javax.microedition.khronos.egl.EGL egl, int configFlags,
+            Writer log) {
+        return egl;
+    }
 }

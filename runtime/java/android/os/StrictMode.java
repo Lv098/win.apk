@@ -85,12 +85,8 @@ public final class StrictMode {
             public VmPolicy build() { return LAX; }
         }
     }
-    public interface OnThreadViolationListener { void onThreadViolation(Violation v); }
-    public interface OnVmViolationListener { void onVmViolation(Violation v); }
-    public static class Violation extends Throwable {
-        public Violation() { super(); }
-        public Violation(String s) { super(s); }
-    }
+    public interface OnThreadViolationListener { void onThreadViolation(android.os.strictmode.Violation v); }
+    public interface OnVmViolationListener { void onVmViolation(android.os.strictmode.Violation v); }
     public static void setThreadPolicy(ThreadPolicy policy) {}
     public static void setVmPolicy(VmPolicy policy) {}
     public static ThreadPolicy getThreadPolicy() { return ThreadPolicy.LAX; }

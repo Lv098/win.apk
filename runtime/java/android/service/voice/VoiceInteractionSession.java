@@ -35,16 +35,6 @@ import java.util.function.Consumer;
  * on. The parts that need no system -- the state round-trips, the Insets value
  * object, the Request accessors -- are faithful.
  *
- * ⚠ INCOMPLETE, and deliberately so, in two places whose types are absent from
- * this tree and outside this lane:
- *   - the two deprecated onHandleAssist / onHandleAssistSecondary overloads and
- *     AssistState.getAssistStructure(), which name android.app.assist.
- *     AssistStructure (android/app/assist/ holds only AssistContent);
- *   - every member naming VoiceInteractor.Prompt or
- *     VoiceInteractor.PickOptionRequest.Option, which android.app
- *     .VoiceInteractor does not declare in this tree.
- * They are reported as residual gaps rather than faked with a wrong type.
- *
  * Constant values transcribed VERBATIM from /tmp/aosp_api/android16.txt:
  *   SHOW_WITH_ASSIST=1, SHOW_WITH_SCREENSHOT=2, SHOW_SOURCE_ASSIST_GESTURE=4,
  *   SHOW_SOURCE_APPLICATION=8, SHOW_SOURCE_ACTIVITY=16 (0x10),
@@ -157,7 +147,26 @@ public class VoiceInteractionSession
 
     public void onTaskFinished(Intent intent, int taskId) { }
 
-    public void onHandleAssist(AssistState state) { }
+    /** AOSP: the older forms get the focused activity, and the others by their index. */
+    public void onHandleAssist(AssistState state) {
+        if (state.getAssistData() == null && state.getAssistStructure() == null
+                && state.getAssistContent() == null) {
+            return;
+        }
+        if (state.getIndex() == 0) {
+            onHandleAssist(state.getAssistData(), state.getAssistStructure(), state.getAssistContent());
+        } else {
+            onHandleAssistSecondary(state.getAssistData(), state.getAssistStructure(), state.getAssistContent(),
+                    state.getIndex(), state.getCount());
+        }
+    }
+
+    @Deprecated
+    public void onHandleAssist(Bundle data, android.app.assist.AssistStructure structure, AssistContent content) { }
+
+    @Deprecated
+    public void onHandleAssistSecondary(Bundle data, android.app.assist.AssistStructure structure,
+            AssistContent content, int index, int count) { }
 
     public void onHandleScreenshot(Bitmap screenshot) { }
 
@@ -279,8 +288,7 @@ public class VoiceInteractionSession
     /**
      * API 30 bundle of everything the platform gathered for one activity.
      *
-     * ⚠ getAssistStructure() is MISSING -- android.app.assist.AssistStructure
-     * does not exist in this tree. See the class note.
+     * getAssistStructure() is null: no activity's structure is collected here.
      */
     public static final class AssistState {
         private final ActivityId mActivityId;
@@ -303,6 +311,8 @@ public class VoiceInteractionSession
         public Bundle getAssistData() { return mAssistData; }
 
         public AssistContent getAssistContent() { return mAssistContent; }
+
+        public android.app.assist.AssistStructure getAssistStructure() { return null; }
 
         /** -1 when the state carries no activity, per AOSP's @IntRange. */
         public int getIndex() { return mIndex; }
@@ -337,9 +347,7 @@ public class VoiceInteractionSession
     /**
      * A pending request from an app's VoiceInteractor.
      *
-     * ⚠ Every subclass's getVoicePrompt() / Option-typed member is MISSING --
-     * android.app.VoiceInteractor in this tree declares neither Prompt nor
-     * PickOptionRequest.Option. See the class note.
+     * No activity's request reaches a session here, so none carries a prompt.
      */
     public static class Request {
         private final String mCallingPackage;
@@ -375,6 +383,8 @@ public class VoiceInteractionSession
         /** @deprecated in AOSP in favour of getVoicePrompt(). */
         @Deprecated public CharSequence getPrompt() { return null; }
 
+        public android.app.VoiceInteractor.Prompt getVoicePrompt() { return null; }
+
         public void sendConfirmationResult(boolean confirmed, Bundle result) { cancel(); }
     }
 
@@ -385,6 +395,16 @@ public class VoiceInteractionSession
 
         /** @deprecated in AOSP in favour of getVoicePrompt(). */
         @Deprecated public CharSequence getPrompt() { return null; }
+
+        public android.app.VoiceInteractor.Prompt getVoicePrompt() { return null; }
+
+        public android.app.VoiceInteractor.PickOptionRequest.Option[] getOptions() { return null; }
+
+        public void sendIntermediatePickOptionResult(
+                android.app.VoiceInteractor.PickOptionRequest.Option[] selections, Bundle result) { }
+
+        public void sendPickOptionResult(android.app.VoiceInteractor.PickOptionRequest.Option[] selections,
+                Bundle result) { cancel(); }
     }
 
     public static final class CompleteVoiceRequest extends Request {
@@ -394,6 +414,8 @@ public class VoiceInteractionSession
 
         /** @deprecated in AOSP in favour of getVoicePrompt(). */
         @Deprecated public CharSequence getMessage() { return null; }
+
+        public android.app.VoiceInteractor.Prompt getVoicePrompt() { return null; }
 
         public void sendCompleteResult(Bundle result) { cancel(); }
     }
@@ -405,6 +427,8 @@ public class VoiceInteractionSession
 
         /** @deprecated in AOSP in favour of getVoicePrompt(). */
         @Deprecated public CharSequence getMessage() { return null; }
+
+        public android.app.VoiceInteractor.Prompt getVoicePrompt() { return null; }
 
         public void sendAbortResult(Bundle result) { cancel(); }
     }

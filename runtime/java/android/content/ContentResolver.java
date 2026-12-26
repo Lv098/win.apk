@@ -676,6 +676,11 @@ public class ContentResolver {
     public final void notifyChange(Uri uri, ContentObserver observer) { macapkNotifyAll(uri, observer); }
     public final void notifyChange(Uri uri, ContentObserver observer, boolean syncToNetwork) { macapkNotifyAll(uri, observer); }
     public final void notifyChange(Uri uri, ContentObserver observer, int flags) { macapkNotifyAll(uri, observer); }
+    /** AOSP (API 30): several at once. */
+    public final void notifyChange(java.util.Collection<Uri> uris, ContentObserver observer, int flags) {
+        java.util.Objects.requireNonNull(uris, "uris");
+        for (Uri uri : uris) notifyChange(uri, observer, flags);
+    }
     /** Win.apk: the observers here, then (through the broker, when Google
      *  services' broker runs) those of other processes, as ContentService
      *  reaches every process on a device. */

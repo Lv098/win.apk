@@ -258,4 +258,10 @@ public final class UiAutomation {
      *  Activity.overridePendingTransition), so the scale has nothing to apply
      *  to. */
     public void setAnimationScale(float scale) { }
+
+    /** AOSP: null for a window that is not there; no window of the app is a test's to measure. */
+    public android.view.WindowContentFrameStats getWindowContentFrameStats(int windowId) { return null; }
+
+    /** AOSP: null when the window manager does not answer. */
+    public android.view.WindowAnimationFrameStats getWindowAnimationFrameStats() { return null; }
 }

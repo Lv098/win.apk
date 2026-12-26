@@ -1511,7 +1511,7 @@ Package job runs it on the stage and `Win.apk-Setup.exe` it just built
 | Part | Today | Budget |
 |---|---:|---:|
 | AOSP graphics files (`bin\aosp\`, the DLL, the jar), with ICU | 60.5 MB, about 70 MB with AOSP's ICU4J and its data | 78 MB |
-| AOSP app layer (`lib\aosp-app.jar`; 1.6 MB before the platform classes apps extend, `PLATFORM_TAKE`; 3.1 MB before the rest of the SDK's classes, `SDK_TAKE`) | 5.1 MB | 6 MB |
+| AOSP app layer (`lib\aosp-app.jar`; 1.6 MB before the platform classes apps extend, `PLATFORM_TAKE`; 3.1 MB before the rest of the SDK's classes, `SDK_TAKE`) | 5.9 MB | 6 MB |
 | Java runtime (`jre\`) | 127.3 MB | 140 MB |
 | The arm64 translation's compiler (`clang\`) | 232.9 MB | 250 MB |
 | Win.apk itself (the rest, `bin\tools\` included) | 105.2 MB, about 81 MB without the API-36 table and the shadowed classes, about 74 MB without Java2D's graphics, 92 MB in December 2026 | 93 MB |
@@ -4798,6 +4798,34 @@ every such change is listed here:
   - Hidden members they call: `android/os/BaseBundle.java` (`kindofEquals`; `isDefinitelyEmpty` no longer
     unparcels), `android/text/TextUtils.java`, `android/util/TimeUtils.java` (`formatDuration`),
     `android/media/MediaRouter.java`, `NotificationListenerService.java`, `android/app/Notification.java`.
+  Deleted next: `android/text/style/` but `LineBreakConfigSpan` and `NoWritingToolsSpan`,
+  `android/text/SpannableStringBuilder.java`, `GraphicsOperations.java`; `android/net/CaptivePortal.java`,
+  `wifi/WifiNetworkSpecifier.java`, `wifi/WifiNetworkSuggestion.java`; the requests, responses and `Credential` of
+  `android/credentials/` and `android/service/credentials/`; `android/service/autofill/FillRequest.java`,
+  `FillContext.java`, `FieldClassification.java`, `BatchUpdates.java` and two transformations;
+  `android/content/pm/PackageInfo.java`, `ConfigurationInfo.java`, `ApkChecksum.java`, `content/Loader.java`;
+  `android/app/Person.java`, `RemoteAction.java`, `WallpaperInfo.java`, `AsyncNotedAppOp.java`,
+  `AutomaticZenRule.java`, `service/notification/ZenPolicy.java`; and single records of media, telephony, camera2,
+  storage, the device policy, accessibility and widgets (the whole list is `DATA_TAKE`). For them:
+  - `android/text/TextUtils.java`: a CharSequence's Parcel carries every ParcelableSpan, as AOSP's (it lost most);
+    `android/os/Parcel.java`: `allowSquashing`, `writeArraySet`; `android/system/Os.java`: AOSP's `StructStat`;
+    `PackageManager.java`, `StorageManager.java`, `AudioManager.java`, `media/audiofx/AudioEffect.java`,
+    `Environment.java`, `UserHandle.java`, `Context.java`: the hidden members they call.
+- The rest of AOSP 14's public calls on Win.apk's own classes (docs/research/core-compat.md, section 5;
+  `DataClassesTest.java`, `WifiConnectTest.java`, `NsdManagerTest.java`, `HostNetworkTest.java`, CI):
+  - `android/net/wifi/WifiManager.java` (its locks count and are held), `wifi/p2p/WifiP2pManager.java`,
+    `nsd/NsdManager.java`, `ConnectivityManager.java`, `android/bluetooth/`; `IpSecManager.java`: a transform that
+    cannot be applied throws, where it returned as if the socket were protected.
+  - `android/net/DnsResolver.java`: `rawQuery`, to the network's DNS servers; its queries run on a thread of their own
+    and answer on the executor (they looked names up on it: an app's main thread), and by type give that type.
+  - `android/content/pm/PackageManager.java`, `MacApkPackageManager.java`, `Manifest.java`, `AospManifest.java`: a
+    manifest's `<property>` elements, and `queryIntentActivityOptions`, both of which had always answered none.
+  - `android/os/StrictMode.java`: the listeners take AOSP's `android.os.strictmode.Violation` (an app's did not link).
+  - `runtime/src/gles3_bridges.inc`: GLES 3's offsets and sizes reach GL as wide as it takes them (passed as 32 bits,
+    the upper half of one on the stack was undefined); `glVertexAttribIPointer` with a `Buffer`.
+  - Single calls of `AlarmManager`, `NotificationManager`, `UiAutomation`, `ContentResolver`, `InputManager`,
+    `InputDevice`, `MediaCodec`, `MediaDrm`, `MediaParser`, `RemoteControlClient`, `DropBoxManager`,
+    `VoiceInteractionSession`, `InputMethodService`, `BackupAgent`, `PropertyValuesHolder` and others.
 - Classes of the SDK Win.apk had none of (`lib/aosp-app.jar`: `aosp_app_take.sh`, `SDK_TAKE`), with
   `android/net/ssl/SSLEngines.java` (new, Win.apk's own: the JDK's engines are not Conscrypt's) and
   `android/app/Notification.java`: `WearableExtender`, `CarExtender` and an action's `Extender` are AOSP's, and an

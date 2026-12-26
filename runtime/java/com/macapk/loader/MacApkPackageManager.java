@@ -4496,6 +4496,43 @@ public final class MacApkPackageManager extends PackageManager {
         return new android.content.pm.InstallSourceInfo(installer, null, null, installer);
     }
 
+    @Override public Property getProperty(String propertyName, String packageName) throws NameNotFoundException {
+        java.util.Objects.requireNonNull(packageName);
+        return property(propertyName, packageName, null);
+    }
+
+    @Override public Property getProperty(String propertyName, ComponentName component)
+            throws NameNotFoundException {
+        java.util.Objects.requireNonNull(component);
+        return property(propertyName, component.getPackageName(), component.getClassName());
+    }
+
+    private Property property(String name, String packageName, String className) throws NameNotFoundException {
+        java.util.Objects.requireNonNull(name);
+        Property p = null;
+        if (packageName.equals(this.packageName)) {
+            final Manifest m = manifest();
+            p = m == null ? null : m.property(name, className);
+        } else {
+            final MacApkPackageManager peer = SystemClient.pmFor(packageName);
+            if (peer != null && peer != this) return peer.property(name, packageName, className);
+        }
+        if (p == null) throw new NameNotFoundException();
+        return p;
+    }
+
+    private List<Property> properties(String name, int kind) {
+        java.util.Objects.requireNonNull(name);
+        final Manifest m = manifest();
+        return m == null ? new java.util.ArrayList<>() : m.properties(name, kind);
+    }
+
+    @Override public List<Property> queryApplicationProperty(String name) { return properties(name, TYPE_APPLICATION); }
+    @Override public List<Property> queryActivityProperty(String name) { return properties(name, TYPE_ACTIVITY); }
+    @Override public List<Property> queryProviderProperty(String name) { return properties(name, TYPE_PROVIDER); }
+    @Override public List<Property> queryReceiverProperty(String name) { return properties(name, TYPE_RECEIVER); }
+    @Override public List<Property> queryServiceProperty(String name) { return properties(name, TYPE_SERVICE); }
+
     @Override public ServiceInfo getServiceInfo(ComponentName component, int flags)
             throws NameNotFoundException {
         // AOSP: throw NameNotFoundException if the component's class is

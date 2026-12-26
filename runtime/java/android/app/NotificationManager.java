@@ -445,6 +445,12 @@ public class NotificationManager {
         synchronized (zenRules) { return zenRules.get(id); }
     }
 
+    /** AOSP setAutomaticZenRuleState(String, Condition): turns a rule on or off. The rule is kept, and
+     *  Windows' Do not disturb is left to the user: no rule is active here. */
+    public void setAutomaticZenRuleState(String id, android.service.notification.Condition condition) {
+        requirePolicyAccess("setAutomaticZenRuleState");
+    }
+
     /** AOSP getAutomaticZenRules(): "@return A map of the ids of the rules
      *  owned by the calling package to the rules themselves." */
     public java.util.Map<String, AutomaticZenRule> getAutomaticZenRules() {

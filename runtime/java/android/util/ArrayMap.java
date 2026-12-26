@@ -136,9 +136,14 @@ public final class ArrayMap<K, V> implements Map<K, V> {
     }
 
     private void allocArrays(final int size) {
+        if (mHashes == EMPTY_IMMUTABLE_INTS) throw new UnsupportedOperationException("ArrayMap is immutable");
         mHashes = new int[size];
         mArray = new Object[size << 1];
     }
+
+    /** AOSP (hidden): the empty map nothing can be put into. */
+    private static final int[] EMPTY_IMMUTABLE_INTS = new int[0];
+    public static final ArrayMap EMPTY = new ArrayMap(-1);
 
     public ArrayMap() {
         mIdentityHashCode = false;
@@ -155,7 +160,7 @@ public final class ArrayMap<K, V> implements Map<K, V> {
     public ArrayMap(int capacity, boolean identityHashCode) {
         mIdentityHashCode = identityHashCode;
         if (capacity <= 0) {
-            mHashes = new int[0];
+            mHashes = capacity < 0 ? EMPTY_IMMUTABLE_INTS : new int[0];
             mArray = new Object[0];
         } else {
             allocArrays(capacity);

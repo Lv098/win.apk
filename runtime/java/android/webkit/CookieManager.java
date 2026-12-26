@@ -29,6 +29,10 @@ public abstract class CookieManager {
     // Lazy singleton so the abstract type can be referenced without forcing
     // construction; matches AOSP's "singleton from the factory" shape while
     // letting us pick the backing store once, at first use.
+    @Override protected Object clone() throws CloneNotSupportedException {
+        throw new CloneNotSupportedException("doesn't implement Cloneable");
+    }
+
     private static final class Holder {
         static final CookieManager INSTANCE;
         static {

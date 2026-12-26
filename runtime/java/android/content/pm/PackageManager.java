@@ -2187,13 +2187,7 @@ public abstract class PackageManager {
 
     // ---- manifest <property> (API 31) -----------------------------------------
     //
-    // getProperty above already reports "not declared" (NameNotFoundException)
-    // because com.macapk.loader.Manifest does not parse <property>. These five
-    // are the ENUMERATING form of the same question, and AOSP declares each
-    // @NonNull, so the empty list is the answer for a device where no component
-    // declares the property -- the same fact getProperty already states.
-    // REMOVAL CONDITION: teach Manifest to parse <property> and answer all six
-    // from it together, so they cannot disagree.
+    // Every declaration of a property by the packages the app sees, by the kind of element it is on.
 
     public List<Property> queryApplicationProperty(String propertyName) {
         return java.util.Collections.emptyList();
@@ -2524,14 +2518,22 @@ public abstract class PackageManager {
         void onChecksumsReady(java.util.List<ApkChecksum> checksums);
     }
 
-    /** AOSP PackageManager.getProperty (API 31): reads a manifest &lt;property&gt;
-     *  declaration. Mac.apk does not model manifest properties, so the honest
-     *  answer is "not declared" -- NameNotFoundException, which apps catch to
-     *  fall back to their default (the same as a real manifest without it). */
-    public Property getProperty(String propertyName, String packageName)
+    /** AOSP (hidden): the kind of element a property is on. */
+    public static final int TYPE_ACTIVITY = 1;
+    public static final int TYPE_RECEIVER = 2;
+    public static final int TYPE_SERVICE = 3;
+    public static final int TYPE_PROVIDER = 4;
+    public static final int TYPE_APPLICATION = 5;
+
+    /** AOSP PackageManager.getProperty (API 31): an application's &lt;property&gt;, or a component's; not
+     *  declared, NameNotFoundException. MacApkPackageManager answers from AOSP's parse. */
+    public Property getProperty(String propertyName, String packageName) throws NameNotFoundException {
+        throw new NameNotFoundException();
+    }
+
+    public Property getProperty(String propertyName, android.content.ComponentName component)
             throws NameNotFoundException {
-        throw new NameNotFoundException("Property " + propertyName
-                + " not defined for package " + packageName);
+        throw new NameNotFoundException();
     }
 
     /** A manifest &lt;property&gt; value (one of boolean/int/float/String).
@@ -2661,16 +2663,79 @@ public abstract class PackageManager {
         };
     }
 
-    /** AOSP queryIntentActivityOptions (API 1): activities matching a set of
-     *  specific intents plus a general intent, for a launcher-style chooser.
-     *  Mac.apk resolves only the app's own declared activities, so this reports
-     *  none for the cross-app option query. */
+    /** AOSP queryIntentActivityOptions (API 1): the activities for a menu of alternatives, as the system
+     *  server's ComputerEngine lists them: each of `specifics` first, in order, then the others that
+     *  match `intent`, less those with an action already offered and the caller itself. */
     public java.util.List<ResolveInfo> queryIntentActivityOptions(
             android.content.ComponentName caller, android.content.Intent[] specifics,
             android.content.Intent intent, int flags) {
-        return java.util.Collections.emptyList();
+        final String resultsAction = intent.getAction();
+        final java.util.List<ResolveInfo> results =
+                new java.util.ArrayList<>(queryIntentActivities(intent, flags | GET_RESOLVED_FILTER));
+        int first = 0;  // the results after the specific ones
+        for (int i = 0; specifics != null && i < specifics.length; i++) {
+            final android.content.Intent specific = specifics[i];
+            if (specific == null) continue;
+            String action = specific.getAction();
+            if (resultsAction != null && resultsAction.equals(action)) action = null;  // every one has it
+            ResolveInfo ri = null;
+            ActivityInfo ai;
+            android.content.ComponentName comp = specific.getComponent();
+            if (comp == null) {
+                ri = resolveActivity(specific, flags);
+                if (ri == null) continue;
+                ai = ri.activityInfo;
+                comp = new android.content.ComponentName(ai.packageName, ai.name);
+            } else {
+                try {
+                    ai = getActivityInfo(comp, flags);
+                } catch (NameNotFoundException e) {
+                    continue;
+                }
+            }
+            for (int j = first; j < results.size(); j++) {
+                final ResolveInfo other = results.get(j);
+                if (isActivity(other, comp)
+                        || (action != null && other.filter != null && other.filter.matchAction(action))) {
+                    results.remove(j--);
+                    if (ri == null) ri = other;
+                }
+            }
+            if (ri == null) {
+                ri = new ResolveInfo();
+                ri.activityInfo = ai;
+            }
+            ri.specificIndex = i;
+            results.add(first++, ri);
+        }
+        for (int i = first; i < results.size() - 1; i++) {
+            final android.content.IntentFilter filter = results.get(i).filter;
+            for (int a = 0; filter != null && a < filter.countActions(); a++) {
+                final String action = filter.getAction(a);
+                if (action.equals(resultsAction)) continue;
+                for (int j = i + 1; j < results.size(); j++) {
+                    final android.content.IntentFilter other = results.get(j).filter;
+                    if (other != null && other.hasAction(action)) results.remove(j--);
+                }
+            }
+        }
+        if (caller != null) results.removeIf(ri -> isActivity(ri, caller));
+        if ((flags & GET_RESOLVED_FILTER) == 0) for (ResolveInfo ri : results) ri.filter = null;
+        return results;
     }
 
+    public java.util.List<ResolveInfo> queryIntentActivityOptions(
+            android.content.ComponentName caller, java.util.List<android.content.Intent> specifics,
+            android.content.Intent intent, ResolveInfoFlags flags) {
+        return queryIntentActivityOptions(caller,
+                specifics == null ? null : specifics.toArray(new android.content.Intent[0]), intent,
+                (int) flags.getValue());
+    }
+
+    private static boolean isActivity(ResolveInfo ri, android.content.ComponentName comp) {
+        return ri.activityInfo.name.equals(comp.getClassName())
+                && ri.activityInfo.packageName.equals(comp.getPackageName());
+    }
 
     /** AOSP getInstallSourceInfo (API 30): who installed the package. Mac.apk
      *  side-loads, so there is no installer chain. */

@@ -378,6 +378,36 @@ mobile data to identify its subscriber went ahead on a PC with none. One
 difference from a phone is kept: a wired connection answers a request for Wi-Fi
 too, or an app that asks for Wi-Fi only would be offline on a PC on a cable.
 
+### Done, 2026-12-26: text spans, 85 more classes, and the managers' own calls
+
+The public members of SDK 34 that did not resolve went from 912 to 637. About
+85 more classes that only hold data are AOSP's (`DATA_TAKE`): the text spans
+and `SpannableStringBuilder`, the credential and autofill requests,
+`PackageInfo`, `PlaybackState`, `Person`, `ZenPolicy` and others. The managers
+stay Win.apk's own and got the calls they lacked. What was wrong, not only
+missing:
+
+- A Wi-Fi lock or multicast lock was never held, whatever the app did.
+- Styled text lost most of its spans crossing a Parcel (a notification's text,
+  a saved state).
+- `IpSecManager` accepted a transform and left the socket unprotected in
+  silence; it throws now.
+- A manifest's `<property>` was never found; the 92 test apps have at least 21.
+- `queryIntentActivityOptions` was always empty.
+- `DnsResolver` looked names up on the app's own executor.
+- An app's `StrictMode` listener did not link: the `Violation` was not AOSP's.
+- An offset given to `glVertexAttribIPointer`, `glDrawElementsInstanced`,
+  `glBindBufferRange` and ten more went to GL as 32 bits where it takes 64.
+  Those past the fourth argument lie on the stack on Windows, their upper half
+  undefined.
+
+`aosp-resources.jar`, `aosp-graphics.jar` and `aosp-views.jar` leave out of
+their closures what `aosp-app.jar` takes, so no class is in two of them.
+
+What is left is whole features with no counterpart here, and `finalize` and
+`toString`: Health Connect (about 150 classes), IKE and EAP, SIP and RTP, VCN,
+IMS and MBMS, AdServices and the SDK sandbox, `android.net.http` (Cronet).
+
 ## 6. AOSP's manifest parser in place of `Manifest.java`: feasibility
 
 `runtime/java/com/macapk/loader/Manifest.java` (2,813 lines, a DOM reader with

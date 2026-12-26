@@ -577,7 +577,7 @@ public class TelephonyManager {
     public boolean isModemEnabledForSlot(int slotIndex) { return false; }
 
     /** No modem to reboot. AOSP returns whether the request was accepted. */
-    public boolean rebootModem() { return false; }
+    public void rebootModem() {}
 
     public long getSupportedRadioAccessFamily() {
         // AOSP's NETWORK_TYPE_BITMASK_UNKNOWN: no radio access family supported.
@@ -620,7 +620,7 @@ public class TelephonyManager {
 
     public void setAllowedNetworkTypesForReason(int reason, long allowedNetworkTypes) { }
 
-    public void setPreferredNetworkTypeToGlobal() { }
+    public boolean setPreferredNetworkTypeToGlobal() { return false; }
 
     // === Network selection ==================================================
 
@@ -891,11 +891,8 @@ public class TelephonyManager {
 
     public void setCallComposerStatus(int status) { }
 
-    public int getMaximumCallComposerPictureSize() {
-        // AOSP's documented maximum, a platform constant rather than a
-        // carrier-reported one: 80 KiB.
-        return 80 * 1024;
-    }
+    /** AOSP: the largest picture of a call composer, 80 KB. */
+    public static long getMaximumCallComposerPictureSize() { return 80_000L; }
 
     public void uploadCallComposerPicture(java.io.InputStream pictureToUpload,
             String contentType, Executor executor,

@@ -22,6 +22,12 @@ public abstract class BackupAgent extends ContextWrapper {
     public abstract void onRestore(BackupDataInput data, int appVersionCode,
                                    ParcelFileDescriptor newState) throws java.io.IOException;
     public void onFullBackup(FullBackupDataOutput data) throws java.io.IOException {}
+    /** AOSP (API 28): the version as a long; the older form unless the agent has this one. */
+    public void onRestore(BackupDataInput data, long appVersionCode, android.os.ParcelFileDescriptor newState)
+            throws java.io.IOException {
+        onRestore(data, (int) appVersionCode, newState);
+    }
+
     public void onRestoreFinished() {}
     public void onQuotaExceeded(long backupDataBytes, long quotaBytes) {}
 
