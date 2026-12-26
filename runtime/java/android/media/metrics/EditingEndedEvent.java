@@ -65,6 +65,7 @@ public final class EditingEndedEvent extends Event implements Parcelable {
     private final Bundle mMetricsBundle;
 
     private EditingEndedEvent(Builder b) {
+        super(b.mTimeSinceCreatedMillis, b.mMetricsBundle);
         mFinalState = b.mFinalState;
         mFinalProgressPercent = b.mFinalProgressPercent;
         mErrorCode = b.mErrorCode;
@@ -75,7 +76,6 @@ public final class EditingEndedEvent extends Event implements Parcelable {
                 Collections.unmodifiableList(new ArrayList<>(b.mInputMediaItemInfos));
         mOutputMediaItemInfo = b.mOutputMediaItemInfo;
         mMetricsBundle = b.mMetricsBundle;
-        mTimeSinceCreatedMillis = b.mTimeSinceCreatedMillis;
     }
 
     public int getFinalState() { return mFinalState; }

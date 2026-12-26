@@ -169,6 +169,9 @@ public class AospAppRewrite {
             // BlockGuardOs.close asks whether the descriptor is a lingering socket, for BlockGuard's
             // network policy (inert, above); the JDK's FileDescriptor has no such question.
             "java/io/FileDescriptor.isSocket$",
+            // NetworkUtils' static initializer: its libframework-connectivity-jni binds sockets to
+            // networks for ConnectivityService's sake; its address arithmetic, what is used here, is Java.
+            "java/lang/System.loadLibrary",
             // A service's foreground tracing (Service.startForeground's track events).
             "android/os/Trace.asyncTraceForTrackBegin", "android/os/Trace.asyncTraceForTrackEnd",
             "android/os/Trace.instantForTrack",

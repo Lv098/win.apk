@@ -4761,6 +4761,21 @@ every such change is listed here:
     AOSP's names; `android/os/FileUtils.java`: `convertToModernFd`.
   - `com/macapk/loader/NativeOs.java`: the descriptor number made for a stream's file closes with the stream (left
     open, it kept Windows from deleting the file); `android/os/ParcelFileDescriptor.java`: `detachFd` keeps its number.
+  Deleted next, of networks, Wi-Fi, LE, the providers and metrics: `android/provider/CalendarContract.java`,
+  `ContactsContract.java`, `CallLog.java`; `android/net/LinkProperties.java`, `LinkAddress.java`, `RouteInfo.java`,
+  `IpPrefix.java`, `StaticIpConfiguration.java`, `DhcpInfo.java`, `IpSecAlgorithm.java`, `UrlQuerySanitizer.java`;
+  `android/net/wifi/ScanResult.java`, `WifiInfo.java`, `WifiConfiguration.java`, `WifiEnterpriseConfig.java`,
+  `WifiSsid.java`, `WpsInfo.java`, `SupplicantState.java`, `p2p/WifiP2pConfig.java`, `p2p/WifiP2pDevice.java`;
+  `android/bluetooth/le/AdvertiseData.java`, `AdvertiseSettings.java`, `AdvertisingSetParameters.java`,
+  `ScanSettings.java`, `ScanFilter.java`, `ScanResult.java`; `android/media/ApplicationMediaCapabilities.java`,
+  `AudioProfile.java`, `metrics/Event.java`, `NetworkEvent.java`, `TrackChangeEvent.java`, `PlaybackErrorEvent.java`,
+  `PlaybackStateEvent.java`; `android/hardware/lights/Light.java`, `android/telephony/AccessNetworkConstants.java`,
+  `android/content/pm/PackageStats.java`, `android/service/autofill/InlinePresentation.java`. For them:
+  - `android/net/MacApkHostNetwork.java`: `linkProperties`, the host network's, which `ConnectivityManager.java` and
+    `WifiNetworkRequests.java` hand out; `wifi/WifiManager.java` fills AOSP's `WifiInfo` and `ScanResult`;
+    `DnsResolver.java`: `DnsResponse`; `android/telephony/PreciseDataConnectionState.java` parcels its link.
+  - `android/bluetooth/BluetoothAdapter.java`: `isAddressRandomStatic`; `android/os/StrictMode.java`:
+    `allowVmViolations`; `android/app/admin/DevicePolicyManager.java`: `startViewCalendarEventInManagedProfile`.
 - `runtime/java/com/macapk/loader/Boot.java`: the system fonts are made on a thread of their own beside the manifest and
   the resources (`docs/research/startup-cds.md`).
 

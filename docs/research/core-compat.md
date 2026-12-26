@@ -307,6 +307,30 @@ had were right.
 AOSP 14's lacks. The same holds for any class to come: compare what Win.apk's
 has over AOSP 14's before deleting it.
 
+### Done, 2026-12-26: network and Wi-Fi records, the providers' contracts
+
+37 more classes, 328 SDK members: `CalendarContract`, `ContactsContract` and
+`CallLog`; `LinkProperties`, `LinkAddress`, `RouteInfo`, `IpPrefix`,
+`StaticIpConfiguration`, `DhcpInfo`; Wi-Fi's `ScanResult`, `WifiInfo`,
+`WifiConfiguration`, `WifiEnterpriseConfig` and the small ones around them; LE
+advertising and scanning settings, filters and results; the playback metrics
+events. What was wrong and showed in the exchange:
+
+- `PlaybackErrorEvent` had its own numbering: `ERROR_DECODER_INIT_FAILED` was
+  10 and is 13, and 10 of its constants had another value or name.
+- `new LinkProperties()` answered for the host's network. It is empty, as on a
+  phone; `ConnectivityManager` fills the one it hands out
+  (`MacApkHostNetwork.linkProperties`), and it goes in a Parcel now.
+- `ScanResult.getSecurityTypes()` reads the types from the capabilities.
+
+How it differs from a phone still: a `LinkProperties` lists no routes, and
+`WifiInfo` no security type, which the host does not report. Hidden paths that
+do not link: `CallLog.Calls.addCall` (the user manager's list of users) and a
+managed profile's quick contact. Android 16's
+`ContactsContract.RawContacts.DefaultAccount` and Android 15's `ScanResult.isTwtResponder` and
+`is80211azNtbResponder` are not in AOSP 14's classes; an app is presented
+Android 14 (#496), so it does not look for them.
+
 ## 6. AOSP's manifest parser in place of `Manifest.java`: feasibility
 
 `runtime/java/com/macapk/loader/Manifest.java` (2,813 lines, a DOM reader with

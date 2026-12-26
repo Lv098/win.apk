@@ -50,7 +50,8 @@ public class WifiManager {
     public static final int WIFI_MODE_FULL_HIGH_PERF = 3;
     public static final int WIFI_MODE_FULL_LOW_LATENCY = 4;
 
-    private final WifiInfo info = new WifiInfo();
+    /** For a host that does not report its radio: a healthy connection with no identity. */
+    private final WifiInfo info = connection(null, "", -60, 2412, 100, null, SupplicantState.COMPLETED);
     private final DhcpInfo dhcp = new DhcpInfo();
 
     public WifiManager() { startEvents(); }
@@ -169,13 +170,30 @@ public class WifiManager {
         String[] c = com.macapk.loader.HostRadios.wifiConnection();
         if (c == null) {
             if (com.macapk.loader.HostRadios.wifiState() < 0) return info;
-            return new WifiInfo(null, "02:00:00:00:00:00", WifiInfo.INVALID_RSSI, -1,
-                    WifiInfo.LINK_SPEED_UNKNOWN, 0, SupplicantState.DISCONNECTED);
+            return connection(null, "02:00:00:00:00:00", WifiInfo.INVALID_RSSI, -1,
+                    WifiInfo.LINK_SPEED_UNKNOWN, null, SupplicantState.DISCONNECTED);
         }
         String ssid = c[0].isEmpty() ? null : c[0];
         String bssid = c[1].isEmpty() ? "02:00:00:00:00:00" : c[1];
-        return new WifiInfo(ssid, bssid, parse(c[2], WifiInfo.INVALID_RSSI), parse(c[3], -1),
+        return connection(ssid, bssid, parse(c[2], WifiInfo.INVALID_RSSI), parse(c[3], -1),
                 parse(c[4], WifiInfo.LINK_SPEED_UNKNOWN), hostIpv4(), SupplicantState.COMPLETED);
+    }
+
+    /** A WifiInfo as the Wi-Fi service fills one; the SSID null for none, or one withheld. Its MAC stays
+     *  AOSP's constant: apps have not been given the device's own since Android 6. */
+    private static WifiInfo connection(String ssid, String bssid, int rssi, int frequency, int linkSpeed,
+            java.net.InetAddress address, SupplicantState state) {
+        WifiInfo w = new WifiInfo();
+        if (ssid != null) w.setSSID(WifiSsid.fromUtf8Text(ssid));
+        w.setBSSID(bssid);
+        w.setRssi(rssi);
+        w.setFrequency(frequency);
+        w.setLinkSpeed(linkSpeed);
+        w.setTxLinkSpeedMbps(linkSpeed);
+        w.setRxLinkSpeedMbps(linkSpeed);
+        w.setInetAddress(address);
+        w.setSupplicantState(state);
+        return w;
     }
 
     private static int parse(String s, int fallback) {
@@ -183,16 +201,13 @@ public class WifiManager {
         catch (NumberFormatException e) { return fallback; }
     }
 
-    /** The host's IPv4 address on its default route, as AOSP's little-endian
-     *  int. Connecting a UDP socket sends nothing; it only picks the route. */
-    private static int hostIpv4() {
+    /** The host's IPv4 address on its default route, null for none. Connecting a UDP socket sends nothing; it only picks the route. */
+    private static java.net.InetAddress hostIpv4() {
         try (java.net.DatagramSocket s = new java.net.DatagramSocket()) {
             s.connect(java.net.InetAddress.getByName("192.0.2.1"), 9);
-            byte[] a = s.getLocalAddress().getAddress();
-            if (a.length != 4) return 0;
-            return (a[0] & 0xff) | (a[1] & 0xff) << 8 | (a[2] & 0xff) << 16 | (a[3] & 0xff) << 24;
+            return s.getLocalAddress() instanceof java.net.Inet4Address a ? a : null;
         } catch (Throwable t) {
-            return 0;
+            return null;
         }
     }
 
@@ -220,9 +235,10 @@ public class WifiManager {
         long now = android.os.SystemClock.elapsedRealtime() * 1000L;
         for (int i = 0; i + 4 < r.length; i += 5) {
             ScanResult s = new ScanResult();
-            s.SSID = r[i];
+            s.setWifiSsid(WifiSsid.fromUtf8Text(r[i]));
             s.BSSID = r[i + 1];
             s.capabilities = r[i + 2];
+            s.informationElements = new ScanResult.InformationElement[0];  // the host passes none on
             s.level = parse(r[i + 3], -100);
             s.frequency = parse(r[i + 4], 0);
             s.timestamp = now;

@@ -37,6 +37,17 @@ public final class DnsResolver {
 
     public static DnsResolver getInstance() { return INSTANCE; }
 
+    /** AOSP (@hide): a raw answer; AOSP's NetworkUtils (lib/aosp-app.jar) names the type. */
+    public static final class DnsResponse {
+        public final byte[] answerbuf;
+        public final int rcode;
+
+        public DnsResponse(byte[] answerbuf, int rcode) {
+            this.answerbuf = answerbuf;
+            this.rcode = rcode;
+        }
+    }
+
     public interface Callback<T> {
         void onAnswer(T answer, int rcode);
         void onError(DnsException error);

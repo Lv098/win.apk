@@ -1203,9 +1203,10 @@ jobs:
         run: |
           # The classes that hold or format data and are AOSP's (aosp_app_take.sh, DATA_TAKE), as an app
           # calls them: org.json, ErrnoException's message, JobWorkItem, MediaFormat, MacAddress,
-          # AudioFormat, ScanRecord, ExifInterface reading and saving a JPEG, OsConstants' fields; and a
-          # file whose descriptor native code was given deletes once its stream is closed. In
-          # winapk-runtime (--java-test): Os's natives. aosp-resources.jar, after the framework: libcore's
+          # AudioFormat, ScanRecord, ExifInterface reading and saving a JPEG, the records of networks and
+          # Wi-Fi, the providers' contracts, OsConstants' fields; and a file whose descriptor native code
+          # was given deletes once its stream is closed. In winapk-runtime (--java-test): Os's natives.
+          # aosp-resources.jar, after the framework: libcore's
           # Linux, which ErrnoException's message asks for the error's text.
           export JAVA_HOME="$(cygpath -u "$JAVA_HOME")"
           cp="$(cygpath -w stage/lib/aosp-app.jar);$(cygpath -w build/java/android-framework.jar);$(cygpath -w stage/lib/macapk-loader.jar)"

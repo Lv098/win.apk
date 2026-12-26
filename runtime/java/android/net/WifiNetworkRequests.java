@@ -178,7 +178,7 @@ final class WifiNetworkRequests {
                 // no name for it: AOSP's own below
             }
         }
-        e.link = new LinkProperties(iface != null ? iface : "wlan0", addresses, dns, mtu);
+        e.link = MacApkHostNetwork.linkProperties(iface != null ? iface : "wlan0", addresses, dns, mtu);
         return local;
     }
 

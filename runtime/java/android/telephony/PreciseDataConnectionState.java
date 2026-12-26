@@ -52,12 +52,7 @@ public final class PreciseDataConnectionState implements Parcelable {
         mId = in.readInt();
         mState = in.readInt();
         mNetworkType = in.readInt();
-        // ⚠ DEVIATION, stated: AOSP parcels the LinkProperties here, but
-        // android.net.LinkProperties does not implement Parcelable in this tree
-        // (it is another package's file). We skip it, so an unparcelled state
-        // reports a null LinkProperties -- which AOSP also documents as possible
-        // (@Nullable). Everything else round-trips exactly.
-        mLinkProperties = null;
+        mLinkProperties = in.readParcelable(LinkProperties.class.getClassLoader(), LinkProperties.class);
         mFailCause = in.readInt();
         mApnSetting = in.readParcelable(ApnSetting.class.getClassLoader(), ApnSetting.class);
         mNetworkValidationStatus = in.readInt();
@@ -79,7 +74,7 @@ public final class PreciseDataConnectionState implements Parcelable {
         out.writeInt(mId);
         out.writeInt(mState);
         out.writeInt(mNetworkType);
-        // See the CREATOR: LinkProperties is not parcelled here.
+        out.writeParcelable(mLinkProperties, flags);
         out.writeInt(mFailCause);
         out.writeParcelable(mApnSetting, flags);
         out.writeInt(mNetworkValidationStatus);

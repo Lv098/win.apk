@@ -106,6 +106,15 @@ public class BluetoothAdapter {
         return address != null && address.matches("([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}");
     }
 
+    /** AOSP (@SystemApi): a static random LE address, its two most significant bits set. */
+    public static boolean isAddressRandomStatic(String address) {
+        java.util.Objects.requireNonNull(address);
+        return checkBluetoothAddress(address) && (Integer.parseInt(address.split(":")[0], 16) & 0xC0) == 0xC0;
+    }
+
+    /** AOSP (@SystemApi): the controller filters no Transport Discovery Data here. */
+    public int getOffloadedTransportDiscoveryDataScanSupported() { return 11; }  // FEATURE_NOT_SUPPORTED
+
     /** AOSP: a ~12 s inquiry for classic devices, reported by
      *  DISCOVERY_STARTED, ACTION_FOUND for each device and DISCOVERY_FINISHED
      *  (BluetoothClassicService). False with the adapter off or, unless the

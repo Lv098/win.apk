@@ -199,6 +199,9 @@ public class DevicePolicyManager {
     /** @hide (used by Google Play services): the device owner's package; none here. */
     public String getDeviceOwner() { return null; }
     public boolean isProfileOwnerApp(String packageName) { return false; }
+    /** AOSP (@hide), for CalendarContract.startViewCalendarEventInManagedProfile: false, no managed profile. */
+    public boolean startViewCalendarEventInManagedProfile(long eventId, long start, long end, boolean allDay,
+            int flags) { return false; }
     // @hide/@SystemApi getProfileOwner(): the profile owner component of the
     // calling user's profile, or null if none. Mac.apk models a single
     // UNMANAGED user (isProfileOwnerApp/isDeviceOwnerApp both report false), so

@@ -95,6 +95,8 @@ public final class StrictMode {
     public static void setVmPolicy(VmPolicy policy) {}
     public static ThreadPolicy getThreadPolicy() { return ThreadPolicy.LAX; }
     public static VmPolicy getVmPolicy() { return VmPolicy.LAX; }
+    /** AOSP (@hide): lifts the VM policy and answers the one before it, for CalendarContract's alarms. */
+    public static VmPolicy allowVmViolations() { return VmPolicy.LAX; }
     public static ThreadPolicy allowThreadDiskReads() { return ThreadPolicy.LAX; }
     public static ThreadPolicy allowThreadDiskWrites() { return ThreadPolicy.LAX; }
     public static void enableDefaults() {}

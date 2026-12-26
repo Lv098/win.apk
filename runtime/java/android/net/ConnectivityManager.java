@@ -326,7 +326,7 @@ public class ConnectivityManager {
                         // and why onBlockedStatusChanged must be among them).
                         if (gained) deliver(r, new Runnable() { @Override public void run() {
                             r.cb.onAvailable(n); r.cb.onCapabilitiesChanged(n, cap);
-                            r.cb.onLinkPropertiesChanged(n, new LinkProperties());
+                            r.cb.onLinkPropertiesChanged(n, MacApkHostNetwork.linkProperties());
                             r.cb.onBlockedStatusChanged(n, false); } });
                         else        deliver(r, new Runnable() { @Override public void run() {
                             r.cb.onCapabilitiesChanged(n, cap); } });
@@ -606,7 +606,7 @@ public class ConnectivityManager {
     public LinkProperties getLinkProperties(Network n) {
         LinkProperties wifi = WifiNetworkRequests.linkPropertiesOf(n);
         if (wifi != null) return wifi;
-        return offline() ? null : new LinkProperties();
+        return offline() ? null : MacApkHostNetwork.linkProperties();
     }
 
     public void registerBestMatchingNetworkCallback(android.net.NetworkRequest request,

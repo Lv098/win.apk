@@ -1,8 +1,10 @@
 // DataClassesTest -- the classes that hold or format data and are AOSP's (aosp_app_take.sh, DATA_TAKE),
 // as an app calls them: org.json's tokener and error texts, ErrnoException's message, JobWorkItem's
 // extras, MediaFormat's key sets, MacAddress and AudioFormat in a Parcel, ScanRecord, ExifInterface
-// reading and saving a JPEG; every OsConstants constant read as an app reads it; and that a file whose
-// descriptor native code was given can be deleted once its stream is closed.
+// reading and saving a JPEG; the records of networks and Wi-Fi, a scan's security types, an LE scan
+// filter, the providers' contracts and the playback error codes; every OsConstants constant read as an
+// app reads it; and that a file whose descriptor native code was given can be deleted once its stream
+// is closed.
 //
 //   winapk-runtime --java-test <class path> com.macapk.loader.DataClassesTest <scratch dir>
 //
@@ -15,7 +17,14 @@ import android.content.Intent;
 import android.media.AudioFormat;
 import android.media.ExifInterface;
 import android.media.MediaFormat;
+import android.net.IpPrefix;
+import android.net.LinkAddress;
+import android.net.LinkProperties;
 import android.net.MacAddress;
+import android.net.RouteInfo;
+import android.net.wifi.WifiConfiguration;
+import android.net.wifi.WifiInfo;
+import android.net.wifi.WifiSsid;
 import android.os.Parcel;
 import android.os.PersistableBundle;
 import android.system.ErrnoException;
@@ -25,7 +34,10 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.net.InetAddress;
 import java.nio.file.Files;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Callable;
@@ -112,6 +124,85 @@ public class DataClassesTest {
         eq("ScanRecord's flags", 6, r.getAdvertiseFlags());
     }
 
+    /** What `p` reads back as from a Parcel. */
+    static <T extends android.os.Parcelable> T parceled(T p, android.os.Parcelable.Creator<T> creator) {
+        Parcel parcel = Parcel.obtain();
+        p.writeToParcel(parcel, 0);
+        parcel.setDataPosition(0);
+        T back = creator.createFromParcel(parcel);
+        parcel.recycle();
+        return back;
+    }
+
+    static void networks() throws Exception {
+        LinkProperties lp = new LinkProperties();
+        eq("a new LinkProperties names no interface", null, lp.getInterfaceName());
+        lp.setInterfaceName("wlan0");
+        lp.setLinkAddresses(List.of(new LinkAddress("192.168.1.7/24")));
+        lp.setDnsServers(List.of(InetAddress.getByName("192.168.1.1")));
+        lp.setMtu(1500);
+        lp.addRoute(new RouteInfo(new IpPrefix("0.0.0.0/0"), InetAddress.getByName("192.168.1.1"), "wlan0"));
+        LinkProperties back = parceled(lp, LinkProperties.CREATOR);
+        eq("LinkProperties in a Parcel", lp, back);
+        eq("its default route", true, back.getRoutes().get(0).isDefaultRoute());
+        eq("its address", "192.168.1.7/24", back.getLinkAddresses().get(0).toString());
+        eq("IpPrefix masks the host's bits", "10.1.0.0/16", new IpPrefix("10.1.2.3/16").toString());
+        eq("IpPrefix.contains", true, new IpPrefix("10.1.0.0/16").contains(InetAddress.getByName("10.1.9.9")));
+        LinkProperties host = new android.net.ConnectivityManager().getLinkProperties(null);
+        eq("the host network's LinkProperties in a Parcel", host, host == null ? null
+                : parceled(host, LinkProperties.CREATOR));
+    }
+
+    static void wifi() {
+        WifiInfo w = new WifiInfo();
+        eq("a WifiInfo with no SSID", "<unknown ssid>", w.getSSID());
+        w.setSSID(WifiSsid.fromUtf8Text("Home"));
+        eq("the SSID in quotes", "\"Home\"", w.getSSID());
+        eq("the redacted MAC", "02:00:00:00:00:00", w.getMacAddress());
+
+        android.net.wifi.ScanResult s = new android.net.wifi.ScanResult();
+        s.setWifiSsid(WifiSsid.fromUtf8Text("Home"));
+        s.BSSID = "00:11:22:33:44:55";
+        s.frequency = 5180;
+        s.capabilities = "[WPA2-PSK-CCMP][RSN-PSK+SAE-CCMP][ESS]";
+        s.informationElements = new android.net.wifi.ScanResult.InformationElement[0];
+        eq("ScanResult.SSID", "Home", s.SSID);
+        eq("getSecurityTypes", Arrays.toString(new int[] {WifiInfo.SECURITY_TYPE_PSK, WifiInfo.SECURITY_TYPE_SAE}),
+                Arrays.toString(s.getSecurityTypes()));
+        android.net.wifi.ScanResult back = parceled(s, android.net.wifi.ScanResult.CREATOR);
+        eq("ScanResult in a Parcel", s.SSID + s.BSSID + s.frequency, back.SSID + back.BSSID + back.frequency);
+
+        WifiConfiguration c = new WifiConfiguration();
+        c.SSID = "\"Home\"";
+        c.setSecurityParams(WifiConfiguration.SECURITY_TYPE_PSK);
+        c.preSharedKey = "\"password\"";
+        WifiConfiguration copy = parceled(c, WifiConfiguration.CREATOR);
+        eq("WifiConfiguration in a Parcel", c.SSID + c.preSharedKey, copy.SSID + copy.preSharedKey);
+        eq("its key management", true, copy.allowedKeyManagement.get(WifiConfiguration.KeyMgmt.WPA_PSK));
+    }
+
+    static void scanFilter() {
+        eq("a filter on a static random address", "C0:11:22:33:44:55", new android.bluetooth.le.ScanFilter.Builder()
+                .setDeviceAddress("C0:11:22:33:44:55").build().getDeviceAddress());
+        eq("a filter on a bad address", "IllegalArgumentException: invalid device address x",
+                outcome(() -> new android.bluetooth.le.ScanFilter.Builder().setDeviceAddress("x")));
+    }
+
+    static void contracts() {
+        eq("Phone.TYPE_CUSTOM", 0, android.provider.ContactsContract.CommonDataKinds.Phone.TYPE_CUSTOM);
+        eq("Contacts.CONTENT_URI", "content://com.android.contacts/contacts",
+                android.provider.ContactsContract.Contacts.CONTENT_URI.toString());
+        eq("Events.CONTENT_URI", "content://com.android.calendar/events",
+                android.provider.CalendarContract.Events.CONTENT_URI.toString());
+        eq("Calls.CONTENT_URI", "content://call_log/calls", android.provider.CallLog.Calls.CONTENT_URI.toString());
+        android.media.metrics.PlaybackErrorEvent e = new android.media.metrics.PlaybackErrorEvent.Builder()
+                .setErrorCode(android.media.metrics.PlaybackErrorEvent.ERROR_DECODER_INIT_FAILED)
+                .setException(new IOException("x")).build();
+        eq("PlaybackErrorEvent in a Parcel", e,
+                parceled(e, android.media.metrics.PlaybackErrorEvent.CREATOR));
+        eq("ERROR_DECODER_INIT_FAILED", 13, e.getErrorCode());
+    }
+
     /** The smallest file ExifInterface takes as a JPEG: SOI, a JFIF segment, SOS and EOI. */
     static byte[] jpeg() throws IOException {
         ByteArrayOutputStream b = new ByteArrayOutputStream();
@@ -152,6 +243,10 @@ public class DataClassesTest {
         json();
         errno();
         records();
+        networks();
+        wifi();
+        scanFilter();
+        contracts();
         files(new File(args[0]));
         System.out.println(failures == 0 ? "ALL PASSED" : failures + " FAILED");
         System.exit(failures == 0 ? 0 : 1);

@@ -111,6 +111,25 @@ final class MacApkHostNetwork {
         }
     }
 
+    /** The default network's LinkProperties, as ConnectivityService hands an app a copy of a network's:
+     *  its interface, addresses, DNS servers and MTU, and the system's HTTP proxy. The routes, private
+     *  DNS and the NAT64 prefix are not known here: LinkProperties' own empty values. */
+    static LinkProperties linkProperties() {
+        Snapshot s = get();
+        LinkProperties lp = linkProperties(s.interfaceName, s.linkAddresses, s.dnsServers, s.mtu);
+        lp.setHttpProxy(ProxyInfo.macapkSystemProxyOrNull());
+        return lp;
+    }
+
+    static LinkProperties linkProperties(String iface, List<LinkAddress> addresses, List<InetAddress> dns, int mtu) {
+        LinkProperties lp = new LinkProperties();
+        lp.setInterfaceName(iface);
+        lp.setLinkAddresses(addresses);
+        lp.setDnsServers(dns);
+        lp.setMtu(mtu);
+        return lp;
+    }
+
     private static Snapshot probe() {
 
         // Windows: the host layer's own answer (see the top of the file).

@@ -66,6 +66,16 @@ DATA_TAKE+='|android/bluetooth/BluetoothClass|android/bluetooth/le/(ScanRecord|B
 DATA_TAKE+='|android/system/ErrnoException|android/net/MacAddress|android/net/connectivity/com/android/net/module/util/MacAddressUtils'
 DATA_TAKE+='|android/app/job/JobWorkItem|android/text/BidiFormatter'
 DATA_TAKE+='|libcore/io/(Libcore|Os|ForwardingOs|BlockGuardOs)|dalvik/system/SocketTagger'
+# The contracts of the contacts, calendar and call log providers; the records of networks, Wi-Fi, LE
+# advertising and scanning, playback metrics and lights.
+DATA_TAKE+='|android/provider/(CalendarContract|ContactsContract|ContactsInternal|CallLog)|android/content/CursorEntityIterator|com/google/android/collect/Sets'
+DATA_TAKE+='|android/net/(IpConfiguration|LinkAddress|LinkProperties|RouteInfo|IpPrefix|StaticIpConfiguration|DhcpInfo|IpSecAlgorithm|UrlQuerySanitizer|NetworkUtils|CaptivePortalData)'
+DATA_TAKE+='|android/net/connectivity/com/android/(modules/utils/build/SdkLevel|net/module/util/(CollectionUtils|LinkPropertiesUtils|NetUtils|NetworkStackConstants|InetAddressUtils|Inet4AddressUtils))'
+DATA_TAKE+='|android/net/wifi/(ScanResult|AnqpInformationElement|MloLink|SecurityParams|WifiConfiguration|WifiInfo|WpsInfo|WifiSsid|SupplicantState|WifiEnterpriseConfig|ParcelUtil|util/(HexEncoding|ScanResultUtil))|android/net/wifi/p2p/(WifiP2pConfig|WifiP2pDevice|WifiP2pWfdInfo)'
+DATA_TAKE+='|com/android/wifi/x/com/android/(modules/utils/build/SdkLevel|net/module/util/(MacAddressUtils|Inet4AddressUtils))'
+DATA_TAKE+='|android/bluetooth/Attributable|android/bluetooth/le/(AdvertiseData|AdvertiseSettings|AdvertisingSetParameters|ScanSettings|ScanFilter|ScanResult|TransportBlockFilter)'
+DATA_TAKE+='|android/media/(ApplicationMediaCapabilities|MediaFeature|AudioProfile)|android/media/metrics/(Event|NetworkEvent|TrackChangeEvent|PlaybackErrorEvent|PlaybackStateEvent)'
+DATA_TAKE+='|android/hardware/lights/Light|android/telephony/AccessNetworkConstants|android/content/pm/PackageStats|android/service/autofill/InlinePresentation'
 
 PARSED_TAKE='android/os/PatternMatcher|android/content/(IntentFilter|ComponentName)'
 PARSED_TAKE+='|android/content/pm/(PermissionInfo|PermissionGroupInfo|Signature|ActivityInfo|ServiceInfo|ProviderInfo|ApplicationInfo)'
