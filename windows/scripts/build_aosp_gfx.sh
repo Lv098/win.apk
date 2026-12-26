@@ -83,6 +83,11 @@ mkdir -p "$CLASSES"
 
 echo "[aosp-gfx] AOSP's classes from android-all 14"
 unzip -Z1 "$ALL" > "$WORK/all.txt"
+# What aosp-app.jar takes stays out of the closure below: that jar is first on the class path of every
+# JVM with the framework, so a second copy here would never load.
+# shellcheck source=aosp_app_take.sh
+source "$HERE/aosp_app_take.sh"
+aosp_app_take "$WORK/all.txt" | LC_ALL=C sort -u > "$WORK/app-take.txt"
 # The one list of what is taken, which build_java.sh compiles the framework against too.
 # shellcheck source=aosp_gfx_take.sh
 source "$HERE/aosp_gfx_take.sh"
@@ -101,7 +106,8 @@ for round in 1 2 3 4 5 6 7 8; do
     "$JDEPS" -verbose:class -cp "$FRAMEWORK" "$CLASSES" 2> /dev/null | tr -d '\r' |
         awk '$NF == "found" && $(NF-1) == "not" { print $3 }' | sort -u |
         grep -vE '^(com\.android\.internal\.R([$]|$)|android\.app\.|android\.animation\.)' |
-        tr . / | sed 's/$/.class/' | grep -xFf - "$WORK/all.txt" > "$WORK/more.txt" || true
+        tr . / | sed 's/$/.class/' | grep -xFf - "$WORK/all.txt" |
+        grep -vxFf "$WORK/app-take.txt" > "$WORK/more.txt" || true
     [[ -s "$WORK/more.txt" ]] || break
     echo "[aosp-gfx]   + $(wc -l < "$WORK/more.txt") classes they need that the framework lacks"
     extract "$WORK/more.txt"
@@ -120,7 +126,8 @@ for round in 1 2 3 4; do
         grep -E '^(android[.](text|graphics|content[.]res|util)|com[.]android[.]internal[.]util)[.]' | tr . / |
         awk -v have="$WORK/have.txt" 'BEGIN { while ((getline l < have) > 0) h[l] = 1 }
              { o = $0; sub(/[$].*/, "", o); if (o == $0 || h[o ".class"]) print $0 ".class" }' |
-        grep -xFf - "$WORK/all.txt" > "$WORK/more.txt" || true
+        grep -xFf - "$WORK/all.txt" |
+        grep -vxFf "$WORK/app-take.txt" > "$WORK/more.txt" || true
     [[ -s "$WORK/more.txt" ]] || break
     echo "[aosp-gfx]   + $(wc -l < "$WORK/more.txt") classes of their own packages"
     extract "$WORK/more.txt"

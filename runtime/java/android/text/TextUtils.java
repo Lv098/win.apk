@@ -818,15 +818,18 @@ public class TextUtils {
                     prop = ((android.text.style.CharacterStyle) prop).getUnderlying();
                 }
 
-                int spanTypeId = marshalableSpanTypeId(prop);
-                // AOSP skips any span it cannot flatten (there, anything that is
-                // not a ParcelableSpan). Skipping is safe precisely because the
-                // record is self-delimiting: nothing is written for it at all.
-                if (spanTypeId == 0) continue;
-
-                p.writeInt(spanTypeId);
-                writeSpanPayload(p, spanTypeId, prop);
-                writeWhere(p, sp, o);
+                if (prop instanceof ParcelableSpan) {
+                    final ParcelableSpan ps = (ParcelableSpan) prop;
+                    final int spanTypeId = ps.getSpanTypeIdInternal();
+                    if (spanTypeId < FIRST_SPAN || spanTypeId > LAST_SPAN) {
+                        android.util.Log.e("TextUtils", "External class \"" + ps.getClass().getSimpleName()
+                                + "\" is attempting to use the frameworks-only ParcelableSpan interface");
+                    } else {
+                        p.writeInt(spanTypeId);
+                        ps.writeToParcelInternal(p, parcelableFlags);
+                        writeWhere(p, sp, o);
+                    }
+                }
             }
 
             p.writeInt(0);
@@ -849,115 +852,42 @@ public class TextUtils {
         sp.setSpan(o, p.readInt(), p.readInt(), p.readInt());
     }
 
-    // AOSP dispatches the flatten/unflatten through the ParcelableSpan
-    // interface: each span reports its own getSpanTypeIdInternal() and writes
-    // its own payload. We key off the CONCRETE CLASS instead, from one table
-    // that drives BOTH directions, for a reason specific to this tree: several
-    // android.text.style spans here already implement ParcelableSpan with the
-    // WRONG AOSP id (SuperscriptSpan reports 17, which is TEXT_APPEARANCE_SPAN;
-    // SubscriptSpan reports 16, which is ABSOLUTE_SIZE_SPAN; TextAppearanceSpan
-    // reports 5, which is STRIKETHROUGH_SPAN). Trusting those ids would make
-    // the reader decode a payload of the wrong shape and desync the rest of the
-    // stream, which is far worse than dropping a span. A single table cannot
-    // disagree with itself.
-    //
-    // REMOVAL CONDITION: once android.text.style.* declare AOSP-correct ids and
-    // the colour/style/size spans implement ParcelableSpan, this collapses back
-    // to AOSP's `prop instanceof ParcelableSpan` dispatch. The payload bytes
-    // written here are already AOSP's for every listed type, so that switch can
-    // be made without a format change.
-    private static int marshalableSpanTypeId(Object prop) {
-        // Most specific first, as AOSP's own note in writeToParcel requires.
-        if (prop instanceof android.text.style.ForegroundColorSpan) return FOREGROUND_COLOR_SPAN;
-        if (prop instanceof android.text.style.BackgroundColorSpan) return BACKGROUND_COLOR_SPAN;
-        if (prop instanceof android.text.style.StyleSpan)           return STYLE_SPAN;
-        if (prop instanceof android.text.style.RelativeSizeSpan)    return RELATIVE_SIZE_SPAN;
-        if (prop instanceof android.text.style.ScaleXSpan)          return SCALE_X_SPAN;
-        if (prop instanceof android.text.style.AbsoluteSizeSpan)    return ABSOLUTE_SIZE_SPAN;
-        if (prop instanceof android.text.style.URLSpan)             return URL_SPAN;
-        if (prop instanceof android.text.style.StrikethroughSpan)   return STRIKETHROUGH_SPAN;
-        if (prop instanceof android.text.style.UnderlineSpan)       return UNDERLINE_SPAN;
-        if (prop instanceof android.text.style.LineHeightSpan.Standard) return LINE_HEIGHT_SPAN;
-        return 0;
-    }
-
-    /** Payload bytes for one span, matching that span's AOSP
-     *  writeToParcelInternal exactly so the format stays interchangeable. */
-    private static void writeSpanPayload(android.os.Parcel p, int spanTypeId, Object prop) {
+    /** A span of the wire format, by its type, from its own Parcel constructor, as AOSP's
+     *  CHAR_SEQUENCE_CREATOR. */
+    private static Object spanFromParcel(int spanTypeId, android.os.Parcel p) {
         switch (spanTypeId) {
-            case FOREGROUND_COLOR_SPAN:
-                p.writeInt(((android.text.style.ForegroundColorSpan) prop).getForegroundColor());
-                break;
-            case BACKGROUND_COLOR_SPAN:
-                p.writeInt(((android.text.style.BackgroundColorSpan) prop).getBackgroundColor());
-                break;
-            case STYLE_SPAN:
-                // AOSP StyleSpan.writeToParcelInternal writes TWO ints: the
-                // style and the font-weight adjustment (StyleSpan.java:113-116).
-                // The second one arrived with StyleSpan(int,int) in API 31; we
-                // used to write only the first because the field did not exist
-                // here. Both ends move together -- see readSpanPayload below.
-                p.writeInt(((android.text.style.StyleSpan) prop).getStyle());
-                p.writeInt(((android.text.style.StyleSpan) prop).getFontWeightAdjustment());
-                break;
-            case RELATIVE_SIZE_SPAN:
-                p.writeFloat(((android.text.style.RelativeSizeSpan) prop).getSizeChange());
-                break;
-            case SCALE_X_SPAN:
-                p.writeFloat(((android.text.style.ScaleXSpan) prop).getScaleX());
-                break;
-            case ABSOLUTE_SIZE_SPAN:
-                p.writeInt(((android.text.style.AbsoluteSizeSpan) prop).getSize());
-                p.writeInt(((android.text.style.AbsoluteSizeSpan) prop).getDip() ? 1 : 0);
-                break;
-            case URL_SPAN:
-                p.writeString(((android.text.style.URLSpan) prop).getURL());
-                break;
-            case LINE_HEIGHT_SPAN:
-                // AOSP LineHeightSpan.Standard#writeToParcelInternal: a single
-                // int, the physical-pixel height.
-                p.writeInt(((android.text.style.LineHeightSpan.Standard) prop).getHeight());
-                break;
-            default:
-                // STRIKETHROUGH_SPAN and UNDERLINE_SPAN carry no state, exactly
-                // as their AOSP writeToParcelInternal bodies are empty.
-                break;
-        }
-    }
-
-    /** Inverse of writeSpanPayload. Returns null for a tag this reader does not
-     *  know, which the caller must treat as "stop": an unknown tag's payload
-     *  length is unknown, so the read cursor cannot be advanced past it. */
-    private static Object readSpanPayload(android.os.Parcel p, int spanTypeId) {
-        switch (spanTypeId) {
-            case FOREGROUND_COLOR_SPAN:
-                return new android.text.style.ForegroundColorSpan(p.readInt());
-            case BACKGROUND_COLOR_SPAN:
-                return new android.text.style.BackgroundColorSpan(p.readInt());
-            case STYLE_SPAN: {
-                int style = p.readInt();
-                int fontWeightAdjustment = p.readInt();
-                return new android.text.style.StyleSpan(style, fontWeightAdjustment);
-            }
-            case RELATIVE_SIZE_SPAN:
-                return new android.text.style.RelativeSizeSpan(p.readFloat());
-            case SCALE_X_SPAN:
-                return new android.text.style.ScaleXSpan(p.readFloat());
-            case ABSOLUTE_SIZE_SPAN: {
-                int size = p.readInt();
-                boolean dip = p.readInt() != 0;
-                return new android.text.style.AbsoluteSizeSpan(size, dip);
-            }
-            case URL_SPAN:
-                return new android.text.style.URLSpan(p.readString());
-            case STRIKETHROUGH_SPAN:
-                return new android.text.style.StrikethroughSpan();
-            case UNDERLINE_SPAN:
-                return new android.text.style.UnderlineSpan();
-            case LINE_HEIGHT_SPAN:
-                return new android.text.style.LineHeightSpan.Standard(p.readInt());
-            default:
-                return null;
+            case ALIGNMENT_SPAN: return new android.text.style.AlignmentSpan.Standard(p);
+            case FOREGROUND_COLOR_SPAN: return new android.text.style.ForegroundColorSpan(p);
+            case RELATIVE_SIZE_SPAN: return new android.text.style.RelativeSizeSpan(p);
+            case SCALE_X_SPAN: return new android.text.style.ScaleXSpan(p);
+            case STRIKETHROUGH_SPAN: return new android.text.style.StrikethroughSpan(p);
+            case UNDERLINE_SPAN: return new android.text.style.UnderlineSpan(p);
+            case STYLE_SPAN: return new android.text.style.StyleSpan(p);
+            case BULLET_SPAN: return new android.text.style.BulletSpan(p);
+            case QUOTE_SPAN: return new android.text.style.QuoteSpan(p);
+            case LEADING_MARGIN_SPAN: return new android.text.style.LeadingMarginSpan.Standard(p);
+            case URL_SPAN: return new android.text.style.URLSpan(p);
+            case BACKGROUND_COLOR_SPAN: return new android.text.style.BackgroundColorSpan(p);
+            case TYPEFACE_SPAN: return new android.text.style.TypefaceSpan(p);
+            case SUPERSCRIPT_SPAN: return new android.text.style.SuperscriptSpan(p);
+            case SUBSCRIPT_SPAN: return new android.text.style.SubscriptSpan(p);
+            case ABSOLUTE_SIZE_SPAN: return new android.text.style.AbsoluteSizeSpan(p);
+            case TEXT_APPEARANCE_SPAN: return new android.text.style.TextAppearanceSpan(p);
+            case ANNOTATION: return new Annotation(p);
+            case SUGGESTION_SPAN: return new android.text.style.SuggestionSpan(p);
+            case SPELL_CHECK_SPAN: return new android.text.style.SpellCheckSpan(p);
+            case SUGGESTION_RANGE_SPAN: return new android.text.style.SuggestionRangeSpan(p);
+            case EASY_EDIT_SPAN: return new android.text.style.EasyEditSpan(p);
+            case LOCALE_SPAN: return new android.text.style.LocaleSpan(p);
+            case TTS_SPAN: return new android.text.style.TtsSpan(p);
+            case ACCESSIBILITY_CLICKABLE_SPAN: return new android.text.style.AccessibilityClickableSpan(p);
+            case ACCESSIBILITY_URL_SPAN: return new android.text.style.AccessibilityURLSpan(p);
+            case LINE_BACKGROUND_SPAN: return new android.text.style.LineBackgroundSpan.Standard(p);
+            case LINE_HEIGHT_SPAN: return new android.text.style.LineHeightSpan.Standard(p);
+            case ACCESSIBILITY_REPLACEMENT_SPAN: return new android.text.style.AccessibilityReplacementSpan(p);
+            case LINE_BREAK_CONFIG_SPAN: return android.text.style.LineBreakConfigSpan.CREATOR.createFromParcel(p);
+            case NO_WRITING_TOOLS_SPAN: return android.text.style.NoWritingToolsSpan.CREATOR.createFromParcel(p);
+            default: throw new RuntimeException("bogus span encoding " + spanTypeId);
         }
     }
 
@@ -985,14 +915,7 @@ public class TextUtils {
 
                     if (kind == 0) break;
 
-                    Object span = readSpanPayload(p, kind);
-                    if (span == null) {
-                        // Written by something that speaks a tag we do not.
-                        // Everything after it is unreadable; stop with the
-                        // spans we did recover rather than misparse.
-                        break;
-                    }
-                    readSpan(p, sp, span);
+                    readSpan(p, sp, spanFromParcel(kind, p));
                 }
 
                 return sp;
@@ -1698,7 +1621,9 @@ public class TextUtils {
 
     /** AOSP TextUtils.nullIfEmpty. */
     public static String nullIfEmpty(String str) { return isEmpty(str) ? null : str; }
+
+    /** AOSP TextUtils.trimNoCopySpans: without the spans that stay with their own text. */
+    public static CharSequence trimNoCopySpans(CharSequence charSequence) {
+        return charSequence instanceof Spanned ? new SpannableStringBuilder(charSequence) : charSequence;
+    }
 }
-
-
-

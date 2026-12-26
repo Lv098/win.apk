@@ -2275,6 +2275,12 @@ public final class Parcel {
         T readRawParceled(Parcel in);
     }
 
+    /** AOSP Parcel.allowSquashing (hidden): whether it was allowed before; here it never is. */
+    public boolean allowSquashing() { return false; }
+
+    /** AOSP Parcel.restoreAllowSquashing (hidden). */
+    public void restoreAllowSquashing(boolean previous) {}
+
     /** AOSP Parcel.maybeWriteSquashed (hidden): false, the caller writes the object itself. */
     public boolean maybeWriteSquashed(Parcelable p) {
         writeInt(0);
@@ -2286,5 +2292,21 @@ public final class Parcel {
         final int offset = readInt();
         if (offset != 0) throw new BadParcelableException("squashed object at " + offset + ": not written here");
         return reader.readRawParceled(this);
+    }
+
+    /** AOSP Parcel.writeArraySet (hidden): the size, -1 for null, then each value. */
+    public void writeArraySet(android.util.ArraySet<? extends Object> val) {
+        final int size = val != null ? val.size() : -1;
+        writeInt(size);
+        for (int i = 0; i < size; i++) writeValue(val.valueAt(i));
+    }
+
+    /** AOSP Parcel.readArraySet (hidden). */
+    public android.util.ArraySet<? extends Object> readArraySet(ClassLoader loader) {
+        final int size = readInt();
+        if (size < 0) return null;
+        final android.util.ArraySet<Object> result = new android.util.ArraySet<>(size);
+        for (int i = 0; i < size; i++) result.add(readValue(loader));
+        return result;
     }
 }

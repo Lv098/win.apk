@@ -298,6 +298,10 @@ public abstract class Context {
      *  full Context, so return false. */
     public boolean isRestricted() { return false; }
 
+    /** AOSP, hidden: whether files of this Context's resources (fonts) may be loaded into the process: its
+     *  own app's, always. */
+    public boolean canLoadUnsafeResources() { return true; }
+
     /** AOSP Context.isUiContext(): true for an Activity, a window context
      *  (createWindowContext) or a system/system-UI context; false for a
      *  display context or a non-UI context. ContextImpl.isUiContext()

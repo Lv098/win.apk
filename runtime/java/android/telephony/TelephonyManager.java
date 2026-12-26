@@ -389,7 +389,8 @@ public class TelephonyManager {
                     listener.onCellInfoChanged(getAllCellInfo());
                 }
                 if ((events & PhoneStateListener.LISTEN_DISPLAY_INFO_CHANGED) != 0) {
-                    listener.onDisplayInfoChanged(new TelephonyDisplayInfo());
+                    listener.onDisplayInfoChanged(new TelephonyDisplayInfo(
+                            NETWORK_TYPE_UNKNOWN, TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NONE));
                 }
                 if ((events & PhoneStateListener.LISTEN_EMERGENCY_NUMBER_LIST) != 0) {
                     listener.onEmergencyNumberListChanged(getEmergencyNumberList());

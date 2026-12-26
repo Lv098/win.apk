@@ -54,6 +54,8 @@ public final class UserHandle implements Parcelable {
     public static int getUid(int userId, int appId) {
         return appId >= 0 ? userId * PER_USER_RANGE + (appId % PER_USER_RANGE) : appId;
     }
+    /** AOSP, hidden: an app's uid for this user. */
+    public int getUid(int appId)           { return getUid(getIdentifier(), appId); }
     public static int myUserId()           { return USER_SYSTEM; }
     public static UserHandle of(int userId){ return new UserHandle(userId); }
 

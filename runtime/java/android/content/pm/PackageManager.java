@@ -686,7 +686,7 @@ public abstract class PackageManager {
         info.packageName     = m.packageName;
         info.versionName     = m.versionNameRaw;
         info.versionCode     = m.versionCode;
-        info.longVersionCode = m.versionCode;
+        info.setLongVersionCode(m.versionCode);
         // PackageParser defaults an undeclared `<manifest android:installLocation>`
         // to INSTALL_LOCATION_UNSPECIFIED, which is what a parsed archive reports
         // (the field's own initializer is INTERNAL_ONLY, a different default).

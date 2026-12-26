@@ -549,6 +549,13 @@ public class AudioManager {
      * fabricated configuration, and it is the same answer real Android gives an
      * idle device.
      */
+    /** AOSP, hidden: the audio policy's patches, which AudioRecordingConfiguration.getAudioDevice looks a
+     *  recording's microphone up in. There is no audio policy to ask, and it then answers null. */
+    public static int listAudioPatches(java.util.ArrayList patches) { return ERROR; }
+
+    /** AOSP, hidden: the device of a port, for the same method. */
+    public static AudioDeviceInfo getDeviceForPortId(int portId, int flags) { return null; }
+
     public java.util.List<android.media.AudioRecordingConfiguration> getActiveRecordingConfigurations() {
         return AudioRecordingActivityMonitor.getActiveRecordingConfigurations();
     }

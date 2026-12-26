@@ -94,6 +94,11 @@ mkdir -p "$CLASSES"
 
 echo "[aosp-res] AOSP's classes from android-all 14"
 unzip -Z1 "$ALL" > "$WORK/all.txt"
+# What aosp-app.jar takes stays out of the closure below: that jar is first on the class path of every
+# JVM with the framework, so a second copy here would never load.
+# shellcheck source=aosp_app_take.sh
+source "$HERE/aosp_app_take.sh"
+aosp_app_take "$WORK/all.txt" | LC_ALL=C sort -u > "$WORK/app-take.txt"
 # android.content.res whole; WindowConfiguration goes with Configuration (Win.apk's lacks what
 # Configuration.setTo / updateFrom / diff call, and no Win.apk class uses a member AOSP's lacks);
 # com.android.internal.R is android-all's own, matching the table staged below (and so first for
@@ -130,7 +135,7 @@ for round in 1 2 3 4 5 6 7 8 9 10; do
         > "$WORK/need.txt" || true
     n=0
     for src in "$ALL" "$PORT" "$RUTILS" "$PLUGINAPI"; do
-        unzip -Z1 "$src" | grep -xFf "$WORK/need.txt" > "$WORK/more.txt" || true
+        unzip -Z1 "$src" | grep -xFf "$WORK/need.txt" | grep -vxFf "$WORK/app-take.txt" > "$WORK/more.txt" || true
         if [[ -s "$WORK/more.txt" ]]; then
             n=$((n + $(wc -l < "$WORK/more.txt")))
             extract "$src" "$WORK/more.txt"

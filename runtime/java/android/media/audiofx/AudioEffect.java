@@ -156,6 +156,35 @@ public class AudioEffect {
             this.name = name;
             this.implementor = implementor;
         }
+
+        /** AOSP's, both hidden: an AudioRecordingConfiguration carries its effects in a Parcel. */
+        public Descriptor(android.os.Parcel in) {
+            type = java.util.UUID.fromString(in.readString());
+            uuid = java.util.UUID.fromString(in.readString());
+            connectMode = in.readString();
+            name = in.readString();
+            implementor = in.readString();
+        }
+
+        public void writeToParcel(android.os.Parcel dest) {
+            dest.writeString(type.toString());
+            dest.writeString(uuid.toString());
+            dest.writeString(connectMode);
+            dest.writeString(name);
+            dest.writeString(implementor);
+        }
+
+        @Override public int hashCode() {
+            return java.util.Objects.hash(type, uuid, connectMode, name, implementor);
+        }
+
+        @Override public boolean equals(Object o) {
+            if (!(o instanceof Descriptor)) return false;
+            Descriptor d = (Descriptor) o;
+            return java.util.Objects.equals(type, d.type) && java.util.Objects.equals(uuid, d.uuid)
+                    && java.util.Objects.equals(connectMode, d.connectMode)
+                    && java.util.Objects.equals(name, d.name) && java.util.Objects.equals(implementor, d.implementor);
+        }
     }
 
     public interface OnControlStatusChangeListener {

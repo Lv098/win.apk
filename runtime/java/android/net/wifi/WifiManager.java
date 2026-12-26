@@ -731,6 +731,10 @@ public class WifiManager {
         public abstract void onFailed(int reason);
     }
 
+    /** AOSP, hidden: what WifiNetworkSpecifier's and WifiNetworkSuggestion's builders refuse as a BSSID. */
+    public static final android.net.MacAddress ALL_ZEROS_MAC_ADDRESS =
+            android.net.MacAddress.fromString("00:00:00:00:00:00");
+
     private static final int WPS_ERROR = 0;  // AOSP's ActionListener ERROR
 
     @Deprecated

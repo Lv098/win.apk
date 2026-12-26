@@ -87,6 +87,28 @@ DATA_TAKE+='|android/media/(RouteDiscoveryPreference|MediaSyncEvent|MediaTimesta
 DATA_TAKE+='|android/companion/(BluetoothLeDeviceFilter|BluetoothDeviceFilter|WifiDeviceFilter|AssociationRequest|AssociationInfo|AssociatedDevice)|android/companion/BluetoothDeviceFilterUtils|android/provider/OneTimeUseBuilder'
 DATA_TAKE+='|android/app/admin/(SystemUpdateInfo|PreferentialNetworkServiceConfig|ManagedSubscriptionsPolicy)|android/content/pm/(ModuleInfo|verify/domain/DomainVerificationUserState)'
 DATA_TAKE+='|android/sax/[^/$]*|android/service/voice/VisibleActivityInfo|android/telephony/mbms/ServiceInfo|android/telephony/PreciseDataConnectionState'
+# Text spans, credentials, autofill, and more records that hold data.
+DATA_TAKE+='|android/location/LocationListener'
+DATA_TAKE+='|android/credentials/(GetCredentialResponse|ClearCredentialStateRequest|CreateCredentialResponse|Credential|CreateCredentialRequest|GetCredentialRequest|CredentialOption)'
+DATA_TAKE+='|android/service/credentials/(ClearCredentialStateRequest|BeginGetCredentialOption|CallingAppInfo)'
+DATA_TAKE+='|android/service/autofill/(FieldClassification|FillContext|FillRequest|CharSequenceTransformation|BatchUpdates|ImageTransformation)'
+DATA_TAKE+='|android/media/(AudioTimestamp|AudioRecordingConfiguration|Rating|session/PlaybackState)'
+DATA_TAKE+='|android/telephony/(CellInfo|TelephonyDisplayInfo|euicc/DownloadableSubscription)'
+DATA_TAKE+='|android/telecom/PhoneAccountHandle'
+DATA_TAKE+='|android/os/storage/StorageVolume'
+DATA_TAKE+='|android/content/pm/(ApkChecksum|ConfigurationInfo|PackageInfo)'
+DATA_TAKE+='|android/content/Loader'
+DATA_TAKE+='|android/hardware/camera2/params/(MeteringRectangle|SessionConfiguration)'
+DATA_TAKE+='|android/system/StructStat'
+DATA_TAKE+='|android/service/notification/ZenPolicy'
+DATA_TAKE+='|android/app/admin/(FreezePeriod|FactoryResetProtectionPolicy|SystemUpdatePolicy)'
+DATA_TAKE+='|android/app/(AsyncNotedAppOp|WallpaperInfo|RemoteAction|Person|AutomaticZenRule)'
+DATA_TAKE+='|android/accessibilityservice/AccessibilityServiceInfo'
+DATA_TAKE+='|android/appwidget/AppWidgetProviderInfo'
+DATA_TAKE+='|android/text/(SpannableStringBuilder|GraphicsOperations)'
+DATA_TAKE+='|android/util/AtomicFile'
+DATA_TAKE+='|android/companion/virtual/VirtualDevice'
+DATA_TAKE+='|android/text/style/[A-Za-z]*'
 
 # What else of the SDK (API 34) Win.apk had no class of, with what those name: found by comparing the
 # staged jars with the SDK's android.jar (docs/research/core-compat.md, section 5, which lists the
@@ -168,6 +190,12 @@ SDK_TAKE+='|android/media/tv/(ITvInputSessionWrapper|TunedInfo|TvContentRatingSy
 SDK_TAKE+='|android/media/tv/interactive/ITvInteractiveAppSessionWrapper|android/net/IpSecTransformResponse|android/net/wifi/hotspot2/omadm/XMLParser'
 SDK_TAKE+='|android/net/connectivity/(android/net/QosSocketFilter|com/android/net/module/util/IpUtils)|com/android/wifi/x/com/android/internal/util/Preconditions'
 SDK_TAKE+='|android/app/Notification[$](WearableExtender|CarExtender|Action[$](Extender|WearableExtender))'
+
+# What the parser, the package records and the permission check below them name.
+SDK_TAKE+='|android/content/pm/(SigningDetails|VerifierInfo|DataLoaderParams|DataLoaderParamsParcel|IDataLoaderStatusListener|IPackageLoadingProgressCallback)'
+SDK_TAKE+='|android/os/incremental/(I[A-Za-z0-9]*|PerUidReadTimeouts|StorageHealthCheckParams|V4Signature)|android/util/PackageUtils'
+SDK_TAKE+='|android/permission/(IPermissionChecker|PermissionCheckerManager)|android/compat/Compatibility|com/android/internal/compat/[A-Za-z]*'
+SDK_TAKE+='|android/internal/modules/utils/build/(SdkLevel|UnboundedSdkLevel)|libcore/io/(AsynchronousCloseMonitor|IoBridge|Streams)|libcore/util/ArrayUtils'
 
 PARSED_TAKE='android/os/PatternMatcher|android/content/(IntentFilter|ComponentName)'
 PARSED_TAKE+='|android/content/pm/(PermissionInfo|PermissionGroupInfo|Signature|ActivityInfo|ServiceInfo|ProviderInfo|ApplicationInfo)'

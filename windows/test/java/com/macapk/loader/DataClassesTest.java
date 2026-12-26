@@ -386,6 +386,119 @@ public class DataClassesTest {
         eq("the file deletes once its stream is closed", true, plain.delete());
     }
 
+    /** Text spans, a storage volume, a person, a package record and a recording, each across a Parcel or read. */
+    static void spansAndRecords() throws Exception {
+        android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder("one two three");
+        b.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, 3, 33);
+        b.setSpan(new android.text.style.URLSpan("https://example.com"), 4, 7, 33);
+        b.setSpan(new android.text.style.BulletSpan(12, 0xff112233), 0, 13, 33);
+        android.os.Parcel parcel = android.os.Parcel.obtain();
+        android.text.TextUtils.writeToParcel(b, parcel, 0);
+        parcel.setDataPosition(0);
+        android.text.Spanned back = (android.text.Spanned) android.text.TextUtils.CHAR_SEQUENCE_CREATOR
+                .createFromParcel(parcel);
+        parcel.recycle();
+        eq("spans: the text", "one two three", back.toString());
+        eq("spans: bold", 1, back.getSpans(0, 3, android.text.style.StyleSpan.class).length);
+        eq("spans: the link", "https://example.com",
+                back.getSpans(4, 7, android.text.style.URLSpan.class)[0].getURL());
+        eq("spans: the bullet's gap", 12,
+                back.getSpans(0, 13, android.text.style.BulletSpan.class)[0].getGapWidth());
+        // Every kind of span the platform sends, once.
+        Object[] all = {
+            new android.text.style.AlignmentSpan.Standard(android.text.Layout.Alignment.ALIGN_CENTER),
+            new android.text.style.QuoteSpan(5), new android.text.style.LeadingMarginSpan.Standard(3, 4),
+            new android.text.style.TypefaceSpan("serif"), new android.text.style.SuperscriptSpan(),
+            new android.text.style.SubscriptSpan(), new android.text.style.LocaleSpan(java.util.Locale.FRANCE),
+            new android.text.style.TtsSpan("t", new android.os.PersistableBundle()),
+            new android.text.style.LineBackgroundSpan.Standard(7), new android.text.style.LineHeightSpan.Standard(9),
+            new android.text.style.EasyEditSpan(), new android.text.style.SuggestionRangeSpan(),
+            new android.text.Annotation("key", "value"), new android.text.style.AbsoluteSizeSpan(11, true),
+        };
+        for (Object span : all) {
+            android.text.SpannableString one = new android.text.SpannableString("x");
+            one.setSpan(span, 0, 1, 33);
+            android.os.Parcel q = android.os.Parcel.obtain();
+            android.text.TextUtils.writeToParcel(one, q, 0);
+            q.setDataPosition(0);
+            android.text.Spanned got = (android.text.Spanned) android.text.TextUtils.CHAR_SEQUENCE_CREATOR
+                    .createFromParcel(q);
+            eq("a " + span.getClass().getSimpleName() + " across a Parcel", 1,
+                    got.getSpans(0, 1, span.getClass()).length);
+            eq("nothing left unread", 0, q.dataAvail());
+            q.recycle();
+        }
+        b.replace(4, 7, "2");
+        eq("a replaced range keeps its span", 1, b.getSpans(0, b.length(), android.text.style.URLSpan.class).length);
+        b.delete(4, 5);
+        eq("a deleted one takes it along", 0, b.getSpans(0, b.length(), android.text.style.URLSpan.class).length);
+
+        android.os.storage.StorageVolume v = parceled(
+                new android.os.storage.StorageManager().getPrimaryStorageVolume(),
+                android.os.storage.StorageVolume.CREATOR);
+        eq("the volume", "true true false mounted null external_primary", v.isPrimary() + " " + v.isEmulated() + " "
+                + v.isRemovable() + " " + v.getState() + " " + v.getUuid() + " " + v.getMediaStoreVolumeName());
+
+        android.app.Person p = parceled(new android.app.Person.Builder().setName("Dana").setKey("k").setBot(true)
+                .build(), android.app.Person.CREATOR);
+        android.credentials.CredentialOption option = parceled(new android.credentials.CredentialOption.Builder(
+                "password", new android.os.Bundle(), new android.os.Bundle()).setAllowedProviders(
+                new java.util.HashSet<>(java.util.Arrays.asList(new android.content.ComponentName("a.b", "a.b.C"))))
+                .build(), android.credentials.CredentialOption.CREATOR);
+        eq("a credential option", "password 1", option.getType() + " " + option.getAllowedProviders().size());
+
+        eq("a person", "Dana k true", p.getName() + " " + p.getKey() + " " + p.isBot());
+
+        android.content.pm.PackageInfo info = new android.content.pm.PackageInfo();
+        info.packageName = "a.b";
+        info.setLongVersionCode((7L << 32) | 5);
+        info.splitNames = new String[] {"config.he"};
+        info.requestedPermissions = new String[] {"p"};
+        info.requestedPermissionsFlags = new int[] {2};
+        info = parceled(info, android.content.pm.PackageInfo.CREATOR);
+        eq("a package record", "a.b 5 30064771077 config.he p 2", info.packageName + " " + info.versionCode + " "
+                + info.getLongVersionCode() + " " + info.splitNames[0] + " " + info.requestedPermissions[0] + " "
+                + info.requestedPermissionsFlags[0]);
+
+        android.media.AudioRecordingConfiguration rec = new android.media.AudioRecordingConfiguration(
+                10001, 3, 1, null, null, 0, "a.b");
+        eq("a recording's device", null, rec.getAudioDevice());
+
+        android.media.session.PlaybackState play = parceled(new android.media.session.PlaybackState.Builder()
+                .setState(3, 1500, 1f).setActions(6).build(), android.media.session.PlaybackState.CREATOR);
+        eq("a playback state", "3 1500 6", play.getState() + " " + play.getPosition() + " " + play.getActions());
+    }
+
+    /** The network managers' answers on a PC: what no radio offers, and what only a device's owner may do. */
+    static void managers() {
+        android.net.wifi.WifiManager wm = new android.net.wifi.WifiManager();
+        eq("signals compared", true, android.net.wifi.WifiManager.compareSignalLevel(-50, -80) > 0);
+        String thrown = null;
+        try {
+            wm.getCallerConfiguredNetworks();
+        } catch (SecurityException e) {
+            thrown = "SecurityException";
+        }
+        eq("a device owner's call", "SecurityException", thrown);
+        final StringBuilder told = new StringBuilder();
+        wm.setTdlsEnabledWithMacAddress("02:00:00:00:00:01", true, Runnable::run, told::append);
+        wm.reportCreateInterfaceImpact(1, true, Runnable::run, (ok, impact) -> told.append(' ').append(ok).append(impact));
+        eq("no direct link, no second interface", "false false[]", told.toString());
+
+        android.net.wifi.WifiNetworkSuggestion s = parceled(new android.net.wifi.WifiNetworkSuggestion.Builder()
+                .setSsid("Cafe").setWpa2Passphrase("password1").setPriority(4).build(),
+                android.net.wifi.WifiNetworkSuggestion.CREATOR);
+        eq("a suggestion", "Cafe password1 4", s.getSsid() + " " + s.getPassphrase() + " " + s.getPriority());
+
+        boolean refused = false;
+        try {
+            new android.net.IpSecManager().applyTransportModeTransform(new java.net.Socket(), 0, null);
+        } catch (java.io.IOException e) {
+            refused = true;
+        }
+        eq("a socket that cannot be protected says so", true, refused);
+    }
+
     public static void main(String[] args) throws Exception {
         json();
         errno();
@@ -397,6 +510,8 @@ public class DataClassesTest {
         capabilities();
         networkRequests();
         requests();
+        spansAndRecords();
+        managers();
         extenders();
         saxElements();
         files(new File(args[0]));

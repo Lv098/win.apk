@@ -218,7 +218,7 @@ public final class MacApkPackageManager extends PackageManager {
             hi.packageName = MACAPK_HOST_PACKAGE;
             hi.versionName = "1.0";
             hi.versionCode = 1;
-            hi.longVersionCode = 1;
+            hi.setLongVersionCode(1);
             hi.signatures = new android.content.pm.Signature[] {
                 new android.content.pm.Signature(new byte[0])
             };
@@ -298,7 +298,7 @@ public final class MacApkPackageManager extends PackageManager {
         info.packageName  = this.packageName;
         info.versionName  = this.versionName;
         info.versionCode  = this.versionCode;
-        info.longVersionCode = this.versionCode;
+        info.setLongVersionCode(this.versionCode);
         info.applicationInfo = makeAppInfo(flags);
         // v1.0.1586: the installed splits, PackageInfo's half. AOSP
         // PackageInfoWithoutStateUtils.java:206,209-210 (android11-release):
@@ -1337,7 +1337,7 @@ public final class MacApkPackageManager extends PackageManager {
             info.packageName     = row.pkg;
             info.versionName     = row.versionName;
             info.versionCode     = (int) row.versionCode;
-            info.longVersionCode = row.versionCode;
+            info.setLongVersionCode(row.versionCode);
             ApplicationInfo ai = new ApplicationInfo();
             ai.uid = AppUids.SINGLE;
             ai.packageName = row.pkg;
@@ -1377,7 +1377,7 @@ public final class MacApkPackageManager extends PackageManager {
         // better answer -- so only overlay a REAL recorded code.
         if (row.versionCode > 0) {
             info.versionCode     = (int) row.versionCode;
-            info.longVersionCode = row.versionCode;
+            info.setLongVersionCode(row.versionCode);
         }
         if (row.versionName != null && !row.versionName.isEmpty()
                 && (info.versionName == null || info.versionName.isEmpty())) {
@@ -5676,7 +5676,7 @@ public final class MacApkPackageManager extends PackageManager {
             pi.packageName = PLATFORM_PACKAGE;
             pi.versionName = android.os.Build.VERSION.RELEASE;
             pi.versionCode = sdk;
-            pi.longVersionCode = sdk;
+            pi.setLongVersionCode(sdk);
             pi.sharedUserId = "android.uid.system";
             pi.firstInstallTime = pi.lastUpdateTime = macapkInstallTimeMs();
 
@@ -5804,7 +5804,7 @@ public final class MacApkPackageManager extends PackageManager {
             // and a value too low makes clients demand an update they cannot get.
             pi.versionName = "30.6.18";
             pi.versionCode = 83061810;
-            pi.longVersionCode = 83061810L;
+            pi.setLongVersionCode(83061810L);
             pi.firstInstallTime = pi.lastUpdateTime = macapkInstallTimeMs();
 
             android.content.pm.ApplicationInfo ai = new android.content.pm.ApplicationInfo();
@@ -6186,7 +6186,7 @@ public final class MacApkPackageManager extends PackageManager {
             // the modern bound-Messenger path instead of the legacy broadcast one.
             pi.versionName = "26.44.00";
             pi.versionCode = PlayServices.VERSION_CODE;   // 264400000, well above 12000000
-            pi.longVersionCode = PlayServices.VERSION_CODE;
+            pi.setLongVersionCode(PlayServices.VERSION_CODE);
             pi.firstInstallTime = pi.lastUpdateTime = macapkInstallTimeMs();
             android.content.pm.ApplicationInfo ai = new android.content.pm.ApplicationInfo();
             ai.uid = AppUids.SINGLE;

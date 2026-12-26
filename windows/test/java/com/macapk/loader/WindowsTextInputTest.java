@@ -94,11 +94,12 @@ public final class WindowsTextInputTest {
         apply(e, 9, 9, "", -1, -1, 9, 9);
         check(e.state().equals("שלום עולם|9-9|-1--1"), "Hebrew composed and finished: " + e.state());
 
-        // Everything composed deleted (Backspace through the composition).
+        // Everything composed deleted (Backspace through the composition): AOSP's Editable keeps no
+        // empty composing span, so the composition goes with its text.
         e = editor("ab", 2);
         apply(e, 2, 2, "か", 2, 3, 3, 3);
         apply(e, 2, 3, "", 2, 2, 2, 2);
-        check(e.state().equals("ab|2-2|2-2"), "a composition deleted to nothing: the text gone, still composing: "
+        check(e.state().equals("ab|2-2|-1--1"), "a composition deleted to nothing: "
                 + e.state());
     }
 

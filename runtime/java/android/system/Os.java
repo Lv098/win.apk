@@ -38,33 +38,25 @@ public class Os {
         File f = new File(path);
         try {
             Path p = f.toPath();
-            StructStat s = new StructStat();
             if (p.getFileSystem().supportedFileAttributeViews().contains("unix")) {
                 java.util.Map<String, Object> a = Files.readAttributes(p, "unix:*", options);
-                s.st_dev = (Long) a.get("dev");
-                s.st_ino = (Long) a.get("ino");
-                s.st_mode = (Integer) a.get("mode");
-                s.st_nlink = (Integer) a.get("nlink");
-                s.st_uid = (Integer) a.get("uid");
-                s.st_gid = (Integer) a.get("gid");
-                s.st_size = (Long) a.get("size");
-                s.st_blksize = 4096;
-                s.st_blocks = (s.st_size + 511) / 512;
+                long size = (Long) a.get("size");
                 // The shim's st_ctime is the CRT's, which on Windows is the creation time ("ctime").
-                times(s, (FileTime) a.get("lastAccessTime"), (FileTime) a.get("lastModifiedTime"),
-                      (FileTime) a.get("ctime"));
-                return s.times();
+                return new StructStat((Long) a.get("dev"), (Long) a.get("ino"), (Integer) a.get("mode"),
+                        (Integer) a.get("nlink"), (Integer) a.get("uid"), (Integer) a.get("gid"), 0L, size,
+                        timespec((FileTime) a.get("lastAccessTime")), timespec((FileTime) a.get("lastModifiedTime")),
+                        timespec((FileTime) a.get("ctime")), 4096, (size + 511) / 512);
             }
             BasicFileAttributes a = Files.readAttributes(p, BasicFileAttributes.class, options);
-            s.st_size  = a.size();
-            times(s, a.lastAccessTime(), a.lastModifiedTime(), a.creationTime());
-            if (a.isSymbolicLink())            s.st_mode |= OsConstants.S_IFLNK;
-            else if (a.isDirectory())          s.st_mode |= OsConstants.S_IFDIR;
-            else if (a.isRegularFile())        s.st_mode |= OsConstants.S_IFREG;
-            if (f.canRead())  s.st_mode |= 0400;
-            if (f.canWrite()) s.st_mode |= 0200;
-            if (f.canExecute()) s.st_mode |= 0100;
-            return s.times();
+            int mode = 0;
+            if (a.isSymbolicLink())            mode |= OsConstants.S_IFLNK;
+            else if (a.isDirectory())          mode |= OsConstants.S_IFDIR;
+            else if (a.isRegularFile())        mode |= OsConstants.S_IFREG;
+            if (f.canRead())  mode |= 0400;
+            if (f.canWrite()) mode |= 0200;
+            if (f.canExecute()) mode |= 0100;
+            return new StructStat(0L, 0L, mode, 0L, 0, 0, 0L, a.size(), timespec(a.lastAccessTime()),
+                    timespec(a.lastModifiedTime()), timespec(a.creationTime()), 0L, 0L);
         } catch (java.nio.file.NoSuchFileException nse) {
             throw new ErrnoException(call, OsConstants.ENOENT);
         } catch (IOException ioe) {
@@ -72,14 +64,9 @@ public class Os {
         }
     }
 
-    /** st_*time and st_*time_nsec, with the milliseconds Windows keeps as nanoseconds. */
-    private static void times(StructStat s, FileTime atime, FileTime mtime, FileTime ctime) {
-        s.st_atime = Math.floorDiv(atime.toMillis(), 1000L);
-        s.st_mtime = Math.floorDiv(mtime.toMillis(), 1000L);
-        s.st_ctime = Math.floorDiv(ctime.toMillis(), 1000L);
-        s.st_atime_nsec = Math.floorMod(atime.toMillis(), 1000L) * 1_000_000L;
-        s.st_mtime_nsec = Math.floorMod(mtime.toMillis(), 1000L) * 1_000_000L;
-        s.st_ctime_nsec = Math.floorMod(ctime.toMillis(), 1000L) * 1_000_000L;
+    /** With the milliseconds Windows keeps as nanoseconds. */
+    private static StructTimespec timespec(FileTime t) {
+        return new StructTimespec(Math.floorDiv(t.toMillis(), 1000L), Math.floorMod(t.toMillis(), 1000L) * 1_000_000L);
     }
 
     // --- process environment ---------------------------------------------
@@ -519,13 +506,9 @@ public class Os {
     public static StructStat fstat(java.io.FileDescriptor fd) throws ErrnoException {
         long[] v = com.macapk.loader.NativeOs.fstat(fdOf(fd));
         if (v == null) throw new ErrnoException("fstat", OsConstants.EBADF);
-        StructStat s = new StructStat();
-        s.st_dev = v[0]; s.st_ino = v[1]; s.st_mode = (int) v[2]; s.st_nlink = v[3];
-        s.st_size = v[4]; s.st_atime = v[5]; s.st_mtime = v[6]; s.st_ctime = v[7];
-        s.st_blksize = v[8]; s.st_blocks = v[9]; s.st_rdev = v[10];
         // The owner of the app's files, as stat and the shim's fstat give it.
-        s.st_uid = getuid(); s.st_gid = getgid();
-        return s.times();
+        return new StructStat(v[0], v[1], (int) v[2], v[3], getuid(), getgid(), v[10], v[4], v[5], v[6], v[7],
+                v[8], v[9]);
     }
     public static void ftruncate(java.io.FileDescriptor fd, long length) throws ErrnoException {
         int r = com.macapk.loader.NativeOs.ftruncate(fdOf(fd), length);
