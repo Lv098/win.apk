@@ -1,5 +1,6 @@
 name: Build experimental runtime (readback throttle, Fase 02C.5/02C.6)
 on: workflow_dispatch
+
 jobs:
   build:
     runs-on: windows-latest
@@ -8,9 +9,17 @@ jobs:
       run:
         shell: msys2 {0}
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout control (parches, scripts, este workflow)
+        uses: actions/checkout@v4
         with:
-          ref: 640f38f06c4934664767abc365a43b3c6bd7dea3   # commit exacto, Lunar Tear v1.4
+          path: control
+
+      - name: Checkout win.apk en el commit exacto de Lunar Tear v1.4
+        uses: actions/checkout@v4
+        with:
+          repository: israel2176/win.apk
+          ref: 640f38f06c4934664767abc365a43b3c6bd7dea3
+          path: src
 
       - uses: actions/setup-java@v4
         with:
@@ -28,31 +37,68 @@ jobs:
             ninja:p
             boost:p
 
+      - name: Verificar que todo lo requerido existe antes de tocar nada
+        working-directory: src
+        run: |
+          set -euo pipefail
+          test -f ../control/patches/winapk-nier.patch
+          test -f ../control/patches/propuesta_readback_v2.diff
+          test -f ../control/patches/smoke_test.sh
+          test -f windows/scripts/stage_runtime.sh
+          test -f windows/scripts/fetch_angle.sh
+          test -f windows/scripts/fetch_webview2.sh
+          test -f windows/scripts/build_java.sh
+          test -f windows/scripts/stage_clang.sh
+          test -f windows/scripts/build_framework_res.sh
+          test -f scripts/build_framework_res.sh
+          test -f windows/CMakeLists.txt
+          echo "OK: todos los archivos requeridos estan presentes"
+
+      - name: Comprobar el patch de Bunker antes de aplicarlo (git apply --check)
+        working-directory: src
+        run: git apply --check ../control/patches/winapk-nier.patch
+
       - name: Aplicar el patch de Bunker (sin cambios)
-        run: git apply patches/winapk-nier.patch
+        working-directory: src
+        run: git apply ../control/patches/winapk-nier.patch
+
+      - name: Comprobar la propuesta experimental antes de aplicarla (git apply --check)
+        working-directory: src
+        run: git apply --check ../control/patches/propuesta_readback_v2.diff
 
       - name: Aplicar la propuesta experimental (Fase 02C.5/02C.6, solo opcion B)
-        run: git apply patches/propuesta_readback_v2.diff
+        working-directory: src
+        run: git apply ../control/patches/propuesta_readback_v2.diff
 
       - uses: actions/cache@v4
         with:
-          path: thirdparty/framework-res
-          key: framework-res-v2-${{ hashFiles('scripts/build_framework_res.sh', 'windows/scripts/build_framework_res.sh') }}
+          path: src/thirdparty/framework-res
+          key: framework-res-v2-${{ hashFiles('src/scripts/build_framework_res.sh', 'src/windows/scripts/build_framework_res.sh') }}
 
       - uses: actions/cache@v4
         with:
-          path: thirdparty/angle-win
-          key: angle-${{ hashFiles('windows/scripts/fetch_angle.sh') }}
+          path: src/thirdparty/angle-win
+          key: angle-${{ hashFiles('src/windows/scripts/fetch_angle.sh') }}
+
+      - name: Espacio libre antes de compilar
+        run: df -h .
 
       - name: Build (un unico binario, ambos modos conviven en el via variable de entorno)
+        working-directory: src
         run: |
+          set -euo pipefail
           cmake -S windows -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++ \
             -DWINAPK_JNI_INCLUDE="$(cygpath -u "$JAVA_HOME")/include" -DWINAPK_ARM64_JIT=ON \
             -DWINAPK_VERSION="0.1.0-fase02c6-experimental"
           cmake --build build
 
+      - name: Espacio libre despues de compilar
+        run: df -h .
+
       - name: Stage (sin instalador, sin publicar release)
+        working-directory: src
         run: |
+          set -euo pipefail
           export JAVA_HOME="$(cygpath -u "$JAVA_HOME")"
           windows/scripts/stage_runtime.sh build Win.apk
           curl -sSfL -o jre.zip "https://api.adoptium.net/v3/binary/latest/21/ga/windows/x64/jre/hotspot/normal/eclipse"
@@ -61,18 +107,24 @@ jobs:
           mv jre-unpacked/* Win.apk/jre
           test -f Win.apk/jre/bin/server/jvm.dll
 
-      - name: Smoke test (script externo, ver patches/smoke_test.sh)
-        run: bash patches/smoke_test.sh
+      - name: Espacio libre despues de empaquetar
+        run: df -h .
 
-      - name: Calcular hashes de los binarios (SHA-256)
+      - name: Smoke test (script en control/, ejecutado con cwd en src/)
+        working-directory: src
+        run: bash ../control/patches/smoke_test.sh
+
+      - name: Calcular hashes de los binarios (SHA-256, rutas seguras con -print0)
+        working-directory: src
         run: |
+          set -euo pipefail
           cd Win.apk
-          sha256sum $(find . -type f \( -name "*.exe" -o -name "*.dll" \)) > SHA256SUMS.txt
+          find . -type f \( -name "*.exe" -o -name "*.dll" \) -print0 | xargs -0 sha256sum > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - uses: actions/upload-artifact@v4
         with:
           name: winapk-runtime-fase02c6
           path: |
-            Win.apk/
+            src/Win.apk/
           retention-days: 14
