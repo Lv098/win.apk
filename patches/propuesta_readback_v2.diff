@@ -1,0 +1,87 @@
+diff --git a/windows/host/native_cocoa.cpp b/windows/host/native_cocoa.cpp
+index 1c00aee5..5744f442 100644
+--- a/windows/host/native_cocoa.cpp
++++ b/windows/host/native_cocoa.cpp
+@@ -628,6 +628,73 @@ bool direct_live() {
+     return last != 0 && GetTickCount64() - last < 500;
+ }
+ 
++// ---- Fase 02C.5, propuesta experimental: solo la opción B (A y C quedan
++// fuera de esta pasada a propósito, para reducir variables) ----
++//
++// WINAPK_EXPERIMENTAL_READBACK_THROTTLE=1: limita cuántas veces por segundo
++// se repite el readback de respaldo de gl_tick una vez que direct_live() ya
++// dio falso. No toca gl_set_serialize ni el candado global de GL en sí --
++// solo reduce cuántas veces se pide ese candado desde esta ruta concreta.
++// Sin esta variable (el estado por defecto), backup_readback_due() siempre
++// devuelve true de inmediato: comportamiento idéntico al actual.
++bool readback_throttle_on() {
++    static const bool on = [] {
++        const char* e = std::getenv("WINAPK_EXPERIMENTAL_READBACK_THROTTLE");
++        return e && e[0] == '1';
++    }();
++    return on;
++}
++
++// WINAPK_FRAMEWORK_READBACK_MS=<n>: intervalo mínimo entre dos readbacks de
++// respaldo, en milisegundos (150 por defecto). Acotado a [16, 5000]: un
++// valor de 0 o negativo no tendría sentido (nunca limitaría nada de forma
++// útil), y uno absurdamente grande dejaría la vista de Android sin
++// refrescar durante demasiado tiempo si de verdad llega a hacer falta.
++unsigned long long readback_interval_ms() {
++    static const unsigned long long ms = [] {
++        const char* e = std::getenv("WINAPK_FRAMEWORK_READBACK_MS");
++        long v = 150;
++        if (e) {
++            char* end = nullptr;
++            const long parsed = std::strtol(e, &end, 10);
++            if (end != e && *end == '\0') v = parsed;  // solo si se pudo leer un número entero completo
++        }
++        if (v < 16) v = 16;
++        if (v > 5000) v = 5000;
++        return static_cast<unsigned long long>(v);
++    }();
++    return ms;
++}
++
++// Primer readback: nunca se limita (last empieza en 0, así que la condición
++// de abajo es falsa de inmediato y se deja pasar) -- igual que el
++// comportamiento original, que tampoco esperaba nada antes del primero.
++//
++// Seguridad de concurrencia: gl_tick corre hoy en un único hilo (el de la
++// vista de Android), pero esto no depende de esa suposición -- un
++// compare_exchange_weak en bucle evita que, si alguna vez hubiera dos
++// llamadas casi simultáneas, ambas pasaran el límite antes de que ninguna
++// hubiera actualizado la marca de tiempo todavía. `now` se vuelve a pedir en
++// cada vuelta (no una sola vez antes del bucle), porque una vuelta puede
++// tardar; y si `last` llegara a ser mayor que `now` -- otro hilo guardó una
++// marca más reciente entre la lectura y esta comprobación -- se trata como
++// "aún no toca" en vez de restar sin signo y desbordar a un número enorme
++// que (al no ser menor que el intervalo) se leería, al revés, como "ya toca".
++std::atomic<unsigned long long> g_backup_readback_last_ms{0};
++bool backup_readback_due() {
++    if (!readback_throttle_on()) return true;  // comportamiento original, sin cambios
++    unsigned long long last = g_backup_readback_last_ms.load();
++    for (;;) {
++        const unsigned long long now = GetTickCount64();
++        if (last != 0) {
++            if (last > now) return false;  // marca más reciente que "ahora": aún no toca
++            if (now - last < readback_interval_ms()) return false;  // aún no toca
++        }
++        if (g_backup_readback_last_ms.compare_exchange_weak(last, now)) return true;
++        // otro hilo actualizó `last` entre medias: reintentar con el valor nuevo
++    }
++}
++
+ // ---- the surface composite ----------------------------------------------------
+ //
+ // AOSP stacks a window as: a SurfaceView's buffer BELOW the window at the
+@@ -861,7 +928,7 @@ void gl_tick(JNIEnv* env, jlong view, Renderer& r, jobject callbacks, jmethodID
+     static std::vector<uint32_t> pixels;
+     int fw = 0, fh = 0;
+     if (ready && !t_tick_withheld && view == g_content_view.load() && !guest_live() && !direct_live() &&
+-        gl_frame_read(&pixels, &fw, &fh)) {
++        backup_readback_due() && gl_frame_read(&pixels, &fw, &fh)) {
+         composite_gl_frame(env, pixels, fw, fh);
+     }
+ }
