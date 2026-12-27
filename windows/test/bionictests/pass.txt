@@ -2364,3 +2364,4 @@ wctype.wctrans
 wctype.wctrans_l
 wctype.wctype
 wctype.wctype_l
+sys_socket.accept4_error

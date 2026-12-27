@@ -631,7 +631,8 @@ DEX instructions no Java compiler gives: irreducible loops, registers whose
 type depends on the way taken, constants that are zero and null at once, dead
 and odd catch blocks. They are the harder half for a converter. `run.sh`
 assembles them with Google's smali and merges them with `d8`, as ART's build
-does: **97 of 107 pass (90.7%)**, so 486 of 518 together. The 10 that differ:
+does: **97 of 107 pass (90.7%)**, so 486 of 518 together (487 on
+CI's machine, whose locale `092-locale` expects). The 10 that differ:
 
 | Why | Tests |
 |---|---|
