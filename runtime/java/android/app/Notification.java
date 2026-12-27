@@ -80,6 +80,16 @@ public class Notification implements android.os.Parcelable {
     public static final int VISIBILITY_PRIVATE = 0;
     public static final int VISIBILITY_SECRET  = -1;
 
+    /** @hide AOSP visibilityToString (NotificationChannel.toString). */
+    public static String visibilityToString(int vis) {
+        switch (vis) {
+            case VISIBILITY_PRIVATE: return "PRIVATE";
+            case VISIBILITY_PUBLIC: return "PUBLIC";
+            case VISIBILITY_SECRET: return "SECRET";
+            default: return "UNKNOWN(" + vis + ")";
+        }
+    }
+
     public static final String CATEGORY_CALL      = "call";
     public static final String CATEGORY_MESSAGE   = "msg";
     public static final String CATEGORY_EMAIL     = "email";
@@ -341,6 +351,29 @@ public class Notification implements android.os.Parcelable {
      *  on a notification builder." */
     public interface Extender {
         Builder extend(Builder builder);
+    }
+
+    // The platform's extenders are AOSP's own (lib/aosp-app.jar, aosp_app_take.sh's SDK_TAKE), which put
+    // everything into the extras; they are declared here only so that this class names them as its nested ones.
+    public static final class WearableExtender implements Extender {
+        @Override public Builder extend(Builder builder) { return builder; }
+    }
+    public static final class CarExtender implements Extender {
+        @Override public Notification.Builder extend(Notification.Builder builder) { return builder; }
+        public static class Builder {}
+        public static class UnreadConversation {}
+    }
+
+    /** What AOSP's extenders read their arrays with: null for one that is absent, copied into its own type. */
+    static <T extends android.os.Parcelable> T[] getParcelableArrayFromBundle(android.os.Bundle bundle, String key,
+            Class<T> itemClass) {
+        final android.os.Parcelable[] array = bundle.getParcelableArray(key);
+        if (array == null) return null;
+        @SuppressWarnings("unchecked")
+        final T[] typed = (T[]) java.lang.reflect.Array.newInstance(itemClass, array.length);
+        System.arraycopy(array, 0, typed, 0, array.length);
+        bundle.putParcelableArray(key, typed);
+        return typed;
     }
 
 
@@ -1302,6 +1335,24 @@ public class Notification implements android.os.Parcelable {
             @Override public Action[] newArray(int size) { return new Action[size]; }
         };
 
+        /** AOSP Notification.Action.Extender: adds metadata to an action's builder. */
+        public interface Extender {
+            Builder extend(Builder builder);
+        }
+        /** AOSP's own runs, as Notification's WearableExtender. */
+        public static final class WearableExtender implements Extender {
+            @Override public Builder extend(Builder builder) { return builder; }
+        }
+
+        /** What AOSP's WearableExtender shows of its actions' icons to a permission check. */
+        void visitUris(java.util.function.Consumer<android.net.Uri> visitor) {
+            android.graphics.drawable.Icon i = getIcon();
+            if (i != null && (i.getType() == android.graphics.drawable.Icon.TYPE_URI
+                    || i.getType() == android.graphics.drawable.Icon.TYPE_URI_ADAPTIVE_BITMAP)) {
+                visitor.accept(i.getUri());
+            }
+        }
+
         public static final class Builder {
             private int mIconRes;
             private android.graphics.drawable.Icon mIcon;
@@ -1330,7 +1381,11 @@ public class Notification implements android.os.Parcelable {
             public Builder setAuthenticationRequired(boolean authenticationRequired) { mAuthRequired = authenticationRequired; return this; }
             public Builder setStyleHint(int styleHint) { return this; }
             public Builder setEmphasisHint(int emphasisHint) { return this; }
-            public Builder extend(Object extender) { return this; }
+            /** AOSP: the extender adds its extras to this builder. */
+            public Builder extend(Extender extender) {
+                extender.extend(this);
+                return this;
+            }
             public Action build() {
                 Action a = new Action(mIconRes, mTitle, mIntent);
                 a.mIcon = mIcon;

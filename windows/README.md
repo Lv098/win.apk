@@ -373,6 +373,7 @@ Every test is a program built by CMake; `ci.yml` runs each of them on
 | `test/java/PermissionModelTest.java` | `SpecialAccessStore.GroupModel` against PermissionController's rules (grant, deny, deny twice, auto grant, background permissions, legacy targets, App info rows) |
 | `test/java/FileSeparatorRewriteTest.java` | Guest code reads Android's `/` from `File.separator` while the JDK's own classes keep the backslash |
 | `winapk-binder-test <classpath> com.macapk.loader.BinderTransportTest` | `host/binder_win.cpp` between real JVMs in three processes (`test/java/com/macapk/loader/BinderTransportTest.java`): transact, the OS calling pid and the receiver-derived uid, oneway order, a nested callback, binder identity both ways, a Messenger and its replyTo with the sender's uid in `Message.sendingUid` and a PendingIntent's creator uid, fds both ways, death notification; then the system broker's checks: a process that is no installed app, or that claims another package, is refused, android:exported, a service's android:permission (`RESOLVE_NO_PERMISSION`), `CHECK_PERMISSION`, a provider refused with AOSP's message, a URI grant refused and made, the package uid; then the launcher's package changes (`pkgevents` child from a copy in `inst\bin`, another copy as `inst\Win.apk.exe` running `--notify`, `winapk/package_events.h`): a package added while the broker runs is accepted on attach and a running app's dynamic receiver gets `PACKAGE_ADDED`, an update's `PACKAGE_ADDED` with `EXTRA_REPLACING`, `PACKAGE_REPLACED` and `MY_PACKAGE_REPLACED`, a removal's `PACKAGE_REMOVED` and `PACKAGE_FULLY_REMOVED`, `FLAG_RECEIVER_REGISTERED_ONLY` by the rules, a change from anyone but the launcher and an app's own `PACKAGE_ADDED` refused; then JobScheduler through the broker (`jobbroker`, `jobclient`, `jobhost` children): a job a process reported before it exited is held by the broker and, once due, handed (`JOB_RUN`) to the package's process, which the broker starts for it; then the account service's Google accounts (`accounts` child, its own GmsStore folder): an account signed in or out by another process after the service started is mirrored into or removed from the accounts table, asked or not, with the master token as password and `GoogleUserId` in its table sealed with DPAPI (`accounts_ce.dat`) and no master token in `gms_state.properties`, and a row it did not mirror stays |
+| `test/java/com/macapk/loader/OsTest.java` (CI) | `android.system.Os` on the shim's functions, in `winapk-runtime --java-test`: files, vectored and positioned reads and writes, `mmap`, `sendfile`, a pipe through `Os` and through java.io's streams, `poll`, TCP, UDP and `AF_UNIX` sockets with their addresses, options and a descriptor sent with a message, names and interfaces, the process and its user, the errno of each refusal, and libcore's `Os`. Where the PC has no IPv6 loopback or no `AF_UNIX` (Wine) those checks are left out, and it says so |
 | `winapk-binder-test <classpath> FileShareDeleteTest` | java.io's opens as `host/java_io_open.cpp` binds them (`test/java/FileShareDeleteTest.java`, with the java.base overlay from `WINAPK_TEST_JAVA_BASE_PATCH`): a file renamed or deleted while a stream has it open, and renamed over a file a stream has open, as on Android; a directory renamed while a file under it is open, onto an empty directory and not onto one that is not empty, as `rename(2)` does (`WinNTFileSystem.renameDirectory`); a file written anew after it was read through a mapping nobody holds any more (Windows does not truncate a mapped file: the open collects such buffers and tries again); append, truncate, the `FileNotFoundException` text and the rest as the JDK has them |
 | `test/ndklibs/build.sh <out>`, `test/ndklibs/run.sh <runtime> <apk> <out>` (CI) | An APK whose native code uses libbinder_ndk, libjnigraphics and libneuralnetworks as an app does: its binder called from Java and a Java binder called by it, exceptions and statuses both ways, every array read by the other side, a descriptor in a parcel, a binder of another process (an isolated service's) and the death of that process, a binder destroyed once Java lets go of it, a bitmap compressed and decoded, NNAPI's one device |
 | `test/aospgfx/run.sh <deps> <out>` (CI job "AOSP graphics") | AOSP 14's own `android.graphics` / `android.text` (android-all, API 34) drawing through Robolectric's native runtime (Skia raster, minikin, HarfBuzz, FreeType, ICU, libpng: `robolectric-nativeruntime.dll`) inside `winapk-runtime.exe --java-main` on the staged JRE, bound by `test/aospgfx/redirect_agent.c`: more than 600 natives bound, the four API 34 signature adapters; rects, a linear gradient, a stroked cubic, `"Hello Skia"` + Hebrew (a font for Hebrew in the fallback chain, both runs inked), a PNG decoded by libpng and drawn scaled, a `BitmapShader` circle, `saveLayerAlpha`, pixels checked; `StaticLayout` lays the mixed line out with the Hebrew run right to left; the picture written as PNG and read back pixel for pixel; then a 1080x2340 list frame timed (a `RESULT` line). Artifact `aosp-graphics`: `aospgfx.png`, `aospgfx-bench.png`, the logs. See [AOSP graphics](#aosp-graphics-milestone-1) |
@@ -1510,7 +1511,7 @@ Package job runs it on the stage and `Win.apk-Setup.exe` it just built
 | Part | Today | Budget |
 |---|---:|---:|
 | AOSP graphics files (`bin\aosp\`, the DLL, the jar), with ICU | 60.5 MB, about 70 MB with AOSP's ICU4J and its data | 78 MB |
-| AOSP app layer (`lib\aosp-app.jar`; 1.6 MB before the platform classes apps extend, `PLATFORM_TAKE`) | 2.1 MB | 3 MB |
+| AOSP app layer (`lib\aosp-app.jar`; 1.6 MB before the platform classes apps extend, `PLATFORM_TAKE`; 3.1 MB before the rest of the SDK's classes, `SDK_TAKE`) | 5.9 MB | 6 MB |
 | Java runtime (`jre\`) | 127.3 MB | 140 MB |
 | The arm64 translation's compiler (`clang\`) | 232.9 MB | 250 MB |
 | Win.apk itself (the rest, `bin\tools\` included) | 105.2 MB, about 81 MB without the API-36 table and the shadowed classes, about 74 MB without Java2D's graphics, 92 MB in December 2026 | 93 MB |
@@ -1943,6 +1944,17 @@ every such change is listed here:
   answers `getPermissionInfo`, `getPermissionGroupInfo`,
   `getAllPermissionGroups` and `queryPermissionsByGroup` from them;
   `Environment.getDataDirectoryPath`, hidden, which `PackageInfoUtils` reads
+  (docs/research/core-compat.md, section 6, step 4).
+- `Boot.java` installs the app's providers from the same records. Every place
+  that makes an `ApplicationInfo` by hand sets the app uid (`AppUids.SINGLE`),
+  which AOSP's class starts at 0, root: `MacApkPackageManager.java`,
+  `Context.java`, `CameraCaptureHandler.java`, `DeviceCredentialHandler.java`,
+  `SpecialAccessHandler.java`. Hidden members AOSP's `ApplicationInfo` calls to
+  cross a process in a `Parcel`, added as AOSP declares them: `Parcel`'s
+  `writeString8Array`, `createString8Array`, `maybeWriteSquashed`,
+  `readSquashed` and `SquashReadHelper`, `UserHandle.getUid(int, int)`,
+  `StorageManager.convert(UUID)`, `Environment.getDataSystemDirectory`,
+  `getDataUserCePackageDirectory` and `getDataUserDePackageDirectory`
   (docs/research/core-compat.md, section 6, step 4).
 - Hidden members AOSP's manifest parser calls, added as AOSP declares them
   (docs/research/core-compat.md, section 6): `Build.VERSION.RESOURCES_SDK_INT`,
@@ -4738,6 +4750,87 @@ every such change is listed here:
   - `android/net/ConnectivityManager.java`: `requestNetwork` and `registerNetworkCallback` with a `PendingIntent` send
     it when a network is there, with `EXTRA_NETWORK` and `EXTRA_NETWORK_REQUEST`; `NetworkRequest.java` is Parcelable.
   - `android/hardware/SensorManager.java`: `requestTriggerSensor` refuses what is no one-shot sensor, as AOSP's does.
+- Data classes that are AOSP's (`lib/aosp-app.jar`: `aosp_app_take.sh`, `DATA_TAKE`; docs/research/core-compat.md,
+  section 5; `windows/test/java/com/macapk/loader/DataClassesTest.java`, CI). Deleted: `org/json/`,
+  `android/media/ExifInterface.java` (it never saved), `AudioFormat.java`, `MediaFormat.java`,
+  `MediaDescription.java`, `midi/MidiDeviceInfo.java`, `android/bluetooth/BluetoothClass.java`, `le/ScanRecord.java`,
+  `android/net/MacAddress.java`, `android/app/job/JobWorkItem.java`, `android/text/BidiFormatter.java`,
+  `android/system/ErrnoException.java`. For them:
+  - `android/system/OsConstants.java`: every constant AOSP 14 has (400 more), with Bionic's values, the `W...` and
+    `CAP_...` macros and `gaiName`; `Os.java`: `strerror`, in Bionic's words.
+  - `android/media/AudioSystem.java` (new): the sample rates `AudioFormat` takes; `MediaCodec.java`,
+    `MediaCodecInfo.java`, `MediaCodecList.java`, `MediaRecorder.java` and `app/job/MacApkJobScheduler.java` use
+    AOSP's names; `android/os/FileUtils.java`: `convertToModernFd`.
+  - `com/macapk/loader/NativeOs.java`: the descriptor number made for a stream's file closes with the stream (left
+    open, it kept Windows from deleting the file); `android/os/ParcelFileDescriptor.java`: `detachFd` keeps its number.
+  Deleted next, of networks, Wi-Fi, LE, the providers and metrics: `android/provider/CalendarContract.java`,
+  `ContactsContract.java`, `CallLog.java`; `android/net/LinkProperties.java`, `LinkAddress.java`, `RouteInfo.java`,
+  `IpPrefix.java`, `StaticIpConfiguration.java`, `DhcpInfo.java`, `IpSecAlgorithm.java`, `UrlQuerySanitizer.java`;
+  `android/net/wifi/ScanResult.java`, `WifiInfo.java`, `WifiConfiguration.java`, `WifiEnterpriseConfig.java`,
+  `WifiSsid.java`, `WpsInfo.java`, `SupplicantState.java`, `p2p/WifiP2pConfig.java`, `p2p/WifiP2pDevice.java`;
+  `android/bluetooth/le/AdvertiseData.java`, `AdvertiseSettings.java`, `AdvertisingSetParameters.java`,
+  `ScanSettings.java`, `ScanFilter.java`, `ScanResult.java`; `android/media/ApplicationMediaCapabilities.java`,
+  `AudioProfile.java`, `metrics/Event.java`, `NetworkEvent.java`, `TrackChangeEvent.java`, `PlaybackErrorEvent.java`,
+  `PlaybackStateEvent.java`; `android/hardware/lights/Light.java`, `android/telephony/AccessNetworkConstants.java`,
+  `android/content/pm/PackageStats.java`, `android/service/autofill/InlinePresentation.java`. For them:
+  - `android/net/MacApkHostNetwork.java`: `linkProperties`, the host network's, which `ConnectivityManager.java` and
+    `WifiNetworkRequests.java` hand out; `wifi/WifiManager.java` fills AOSP's `WifiInfo` and `ScanResult`;
+    `DnsResolver.java`: `DnsResponse`; `android/telephony/PreciseDataConnectionState.java` parcels its link.
+  - `android/bluetooth/BluetoothAdapter.java`: `isAddressRandomStatic`; `android/os/StrictMode.java`:
+    `allowVmViolations`; `android/app/admin/DevicePolicyManager.java`: `startViewCalendarEventInManagedProfile`.
+  Deleted next: `android/net/NetworkCapabilities.java`, `NetworkRequest.java`, `NetworkInfo.java`,
+  `NetworkSpecifier.java`, `TransportInfo.java`, `VpnProfileState.java`, `ParseException.java`,
+  `nsd/NsdServiceInfo.java`; `android/app/NotificationChannel.java`, `NotificationChannelGroup.java`,
+  `WallpaperColors.java`, `job/JobInfo.java`, `admin/ManagedSubscriptionsPolicy.java`,
+  `admin/PreferentialNetworkServiceConfig.java`, `admin/SystemUpdateInfo.java`; `android/companion/`'s
+  `AssociatedDevice.java`, `AssociationInfo.java`, `AssociationRequest.java` and three device filters;
+  `android/content/pm/ModuleInfo.java`, `verify/domain/DomainVerificationUserState.java`;
+  `android/location/Location.java`, `android/os/WorkSource.java`; `android/media/DrmInitData.java`,
+  `MediaMetadata.java`, `MediaSyncEvent.java`, `MediaTimestamp.java`, `RouteDiscoveryPreference.java`,
+  `Session2Token.java`, `metrics/PlaybackMetrics.java`, `tv/TvInputInfo.java`, `tv/TvInputManager.java`;
+  `android/sax/`; `android/service/voice/VisibleActivityInfo.java`,
+  `android/telephony/PreciseDataConnectionState.java`, `mbms/ServiceInfo.java`. For them:
+  - `android/net/MacApkHostNetwork.java`: `capabilities`, the host network's; `ConnectivityManager.java`:
+    `networkInfo`, `getNetworkTypeName` (an Ethernet network was named `MOBILE`); a network
+    request is answered only by a network it asks for (`satisfies`; a wired one answers for Wi-Fi too), and with a
+    timeout gets `onUnavailable`; `Network.java`: `getNetId`;
+    `WifiNetworkRequests.java`, `wifi/WifiManager.java`, `wifi/p2p/WifiP2pManager.java`,
+    `content/pm/verify/domain/DomainVerificationManager.java` fill AOSP's.
+  - Hidden members they call: `android/os/BaseBundle.java` (`kindofEquals`; `isDefinitelyEmpty` no longer
+    unparcels), `android/text/TextUtils.java`, `android/util/TimeUtils.java` (`formatDuration`),
+    `android/media/MediaRouter.java`, `NotificationListenerService.java`, `android/app/Notification.java`.
+  Deleted next: `android/text/style/` but `LineBreakConfigSpan` and `NoWritingToolsSpan`,
+  `android/text/SpannableStringBuilder.java`, `GraphicsOperations.java`; `android/net/CaptivePortal.java`,
+  `wifi/WifiNetworkSpecifier.java`, `wifi/WifiNetworkSuggestion.java`; the requests, responses and `Credential` of
+  `android/credentials/` and `android/service/credentials/`; `android/service/autofill/FillRequest.java`,
+  `FillContext.java`, `FieldClassification.java`, `BatchUpdates.java` and two transformations;
+  `android/content/pm/PackageInfo.java`, `ConfigurationInfo.java`, `ApkChecksum.java`, `content/Loader.java`;
+  `android/app/Person.java`, `RemoteAction.java`, `WallpaperInfo.java`, `AsyncNotedAppOp.java`,
+  `AutomaticZenRule.java`, `service/notification/ZenPolicy.java`; and single records of media, telephony, camera2,
+  storage, the device policy, accessibility and widgets (the whole list is `DATA_TAKE`). For them:
+  - `android/text/TextUtils.java`: a CharSequence's Parcel carries every ParcelableSpan, as AOSP's (it lost most);
+    `android/os/Parcel.java`: `allowSquashing`, `writeArraySet`; `android/system/Os.java`: AOSP's `StructStat`;
+    `PackageManager.java`, `StorageManager.java`, `AudioManager.java`, `media/audiofx/AudioEffect.java`,
+    `Environment.java`, `UserHandle.java`, `Context.java`: the hidden members they call.
+- The rest of AOSP 14's public calls on Win.apk's own classes (docs/research/core-compat.md, section 5;
+  `DataClassesTest.java`, `WifiConnectTest.java`, `NsdManagerTest.java`, `HostNetworkTest.java`, CI):
+  - `android/net/wifi/WifiManager.java` (its locks count and are held), `wifi/p2p/WifiP2pManager.java`,
+    `nsd/NsdManager.java`, `ConnectivityManager.java`, `android/bluetooth/`; `IpSecManager.java`: a transform that
+    cannot be applied throws, where it returned as if the socket were protected.
+  - `android/net/DnsResolver.java`: `rawQuery`, to the network's DNS servers; its queries run on a thread of their own
+    and answer on the executor (they looked names up on it: an app's main thread), and by type give that type.
+  - `android/content/pm/PackageManager.java`, `MacApkPackageManager.java`, `Manifest.java`, `AospManifest.java`: a
+    manifest's `<property>` elements, and `queryIntentActivityOptions`, both of which had always answered none.
+  - `android/os/StrictMode.java`: the listeners take AOSP's `android.os.strictmode.Violation` (an app's did not link).
+  - `runtime/src/gles3_bridges.inc`: GLES 3's offsets and sizes reach GL as wide as it takes them (passed as 32 bits,
+    the upper half of one on the stack was undefined); `glVertexAttribIPointer` with a `Buffer`.
+  - Single calls of `AlarmManager`, `NotificationManager`, `UiAutomation`, `ContentResolver`, `InputManager`,
+    `InputDevice`, `MediaCodec`, `MediaDrm`, `MediaParser`, `RemoteControlClient`, `DropBoxManager`,
+    `VoiceInteractionSession`, `InputMethodService`, `BackupAgent`, `PropertyValuesHolder` and others.
+- Classes of the SDK Win.apk had none of (`lib/aosp-app.jar`: `aosp_app_take.sh`, `SDK_TAKE`), with
+  `android/net/ssl/SSLEngines.java` (new, Win.apk's own: the JDK's engines are not Conscrypt's) and
+  `android/app/Notification.java`: `WearableExtender`, `CarExtender` and an action's `Extender` are AOSP's, and an
+  action's builder runs the extender it is given (it ignored it).
 - `runtime/java/com/macapk/loader/Boot.java`: the system fonts are made on a thread of their own beside the manifest and
   the resources (`docs/research/startup-cds.md`).
 
@@ -4748,6 +4841,14 @@ every such change is listed here:
   - `android/view/MotionEvent.java`: samples timed to the ns, `isResampled`; `android/view/VelocityTracker.java`:
     every sample of a batched event, none the resampler made; `com/macapk/loader/InputSamples.java` (new), the door
     to both for `windows/java/aosp_views/com/winapk/aospviews/InputConsumer.java`.
+- `android.system.Os` has every public call of AOSP 14's (docs/research/core-compat.md, section 5;
+  `windows/test/java/com/macapk/loader/OsTest.java`, CI):
+  - `android/system/Os.java`: the 89 it lacked, each a call of `com/macapk/loader/OsCalls.java` (new), which lays out
+    the Linux structures and calls the shim's own function by name. `com/macapk/loader/NativeOs.java`: `callInt`,
+    `callLong`, `callPointer`, `symbol`, `addressOf`, `memoryAt`, `stringAt` (`windows/host/native_os.cpp`);
+    `handleForFd` gives no handle for a socket or a pipe (it was `NUL`'s, which read as an empty file).
+  - `windows/host/java_io_open.cpp`: a `FileInputStream` or `FileOutputStream` on such a descriptor goes by its number.
+    `windows/java/aosp_res/libcore/io/Linux.java`: libcore's `Os` answers from the same calls, with no `ENOSYS` left.
 
 ## License
 

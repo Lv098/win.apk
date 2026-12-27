@@ -299,6 +299,11 @@ public class ContextWrapper extends Context {
         if (baseContext != null) return baseContext.bindIsolatedService(service, flags, instanceName, executor, conn);
         else return super.bindIsolatedService(service, flags, instanceName, executor, conn);
     }
+    @Override public boolean bindServiceAsUser(Intent service, ServiceConnection conn, BindServiceFlags flags, android.os.UserHandle user) {
+        if (baseContext != null) return baseContext.bindServiceAsUser(service, conn, flags, user);
+        else return super.bindServiceAsUser(service, conn, flags, user);
+    }
+
     @Override public boolean bindServiceAsUser(Intent service, ServiceConnection conn, int flags, android.os.UserHandle user) {
         if (baseContext != null) return baseContext.bindServiceAsUser(service, conn, flags, user);
         else return super.bindServiceAsUser(service, conn, flags, user);

@@ -24,6 +24,8 @@ public class NsdManagerTest {
     static final List<String[]> browses = new ArrayList<>();
     static int browseCount;
     static boolean available = true;
+    /** While set, a resolve waits for it. */
+    static volatile CountDownLatch resolveGate;
 
     public static void main(String[] args) throws Exception {
         NsdManager.sBrowseMs = 1;
@@ -36,6 +38,12 @@ public class NsdManagerTest {
                 return browses.get(Math.min(browseCount++, browses.size() - 1));
             }
             @Override public String[] resolve(String instance, int ms) {
+                CountDownLatch gate = resolveGate;
+                try {
+                    if (gate != null) gate.await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    return null;
+                }
                 return instance.equals("My TV._googlecast._tcp.local")
                         ? new String[] {"tv.local", "8009", "192.168.1.20", "", "fn", "Living room"} : null;
             }
@@ -104,6 +112,30 @@ public class NsdManagerTest {
         check("resolved host", out[0] != null ? out[0].getHost().getHostAddress() : null, "192.168.1.20");
         check("resolved port", out[0] != null ? out[0].getPort() : null, 8009);
         check("resolved TXT", out[0] != null ? new String(out[0].getAttributes().get("fn")) : null, "Living room");
+
+        // A resolve on the caller's executor, stopped before it answers: told so, and nothing after.
+        CountDownLatch stopped = new CountDownLatch(1);
+        CountDownLatch inResolve = new CountDownLatch(1);
+        resolveGate = inResolve;
+        List<String> told = Collections.synchronizedList(new ArrayList<>());
+        NsdManager.ResolveListener slow = new NsdManager.ResolveListener() {
+            @Override public void onResolveFailed(NsdServiceInfo i, int e) { told.add("failed"); }
+            @Override public void onServiceResolved(NsdServiceInfo i) { told.add("resolved"); }
+            @Override public void onResolutionStopped(NsdServiceInfo i) {
+                told.add("stopped " + i.getServiceName() + " on " + Thread.currentThread().getName());
+                stopped.countDown();
+            }
+        };
+        java.util.concurrent.ExecutorService own =
+                java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "own"));
+        m.resolveService(tv, own, slow);
+        m.stopServiceResolution(slow);
+        stopped.await(5, TimeUnit.SECONDS);
+        inResolve.countDown();
+        Thread.sleep(200);
+        resolveGate = null;
+        own.shutdown();
+        check("a stopped resolve", told.toString(), "[stopped My TV on own]");
 
         // Register, renamed by the responder; then unregister.
         CountDownLatch registered = new CountDownLatch(2);

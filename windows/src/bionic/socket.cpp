@@ -400,9 +400,23 @@ public:
         out_edges_.fetch_add(1);
         fd_notify();
     }
+    // A call that failed because the time the guest set with SO_RCVTIMEO or SO_SNDTIMEO ran out: EAGAIN on
+    // Linux, WSAETIMEDOUT in Winsock, which is also a connection's that is lost (ETIMEDOUT on both).
+    int fail_call(int timeout_option) {
+        const int error = WSAGetLastError();
+        DWORD ms = 0;
+        int n = sizeof(ms);
+        if (error == WSAETIMEDOUT &&
+            getsockopt(s_, SOL_SOCKET, timeout_option, reinterpret_cast<char*>(&ms), &n) == 0 && ms != 0) {
+            *guest_errno() = kEAGAIN;
+            return -1;
+        }
+        WSASetLastError(error);
+        return fail_wsa();
+    }
     // The result of a recv-family or send-family call, for the guest.
     int64_t received(int r) {
-        if (r == SOCKET_ERROR) return fail_wsa();
+        if (r == SOCKET_ERROR) return fail_call(SO_RCVTIMEO);
         if (r > 0) in_edges_.fetch_add(1);
         fd_notify();
         return r;
@@ -437,6 +451,7 @@ public:
         }
         const int e = WSAGetLastError();
         if (e == WSAEWOULDBLOCK) write_edge();
+        if (e == WSAETIMEDOUT) return fail_call(SO_SNDTIMEO);
         *guest_errno() = broken_pipe && (e == WSAECONNRESET || e == WSAESHUTDOWN) ? 32 : linux_from_wsa(e);
         return -1;
     }
@@ -870,7 +885,7 @@ bool Socket::export_to(FdTransfer* out) {
 
 std::shared_ptr<Socket> socket_of(int fd) {
     auto s = std::dynamic_pointer_cast<Socket>(fd_object(fd));
-    if (!s) *guest_errno() = fd_object(fd) || fd < 0 ? 88 : kEBADF;  // ENOTSOCK
+    if (!s) *guest_errno() = fd_object(fd) ? 88 : kEBADF;  // ENOTSOCK
     return s;
 }
 
@@ -1086,14 +1101,14 @@ WINAPK_GUEST_ABI int64_t g_send(int fd, const void* buf, size_t n, int flags) {
     const auto o = fd_object(fd);
     if (auto* s = dynamic_cast<Socket*>(o.get())) return s->send_flags(buf, n, flags);
     if (auto* nl = netlink_of(o.get())) return netlink_send(*nl, buf, n);
-    *guest_errno() = o || fd < 0 ? 88 : kEBADF;  // ENOTSOCK
+    *guest_errno() = o ? 88 : kEBADF;  // ENOTSOCK
     return -1;
 }
 WINAPK_GUEST_ABI int64_t g_recv(int fd, void* buf, size_t n, int flags) {
     const auto o = fd_object(fd);
     if (auto* s = dynamic_cast<Socket*>(o.get())) return s->recv_flags(buf, n, flags);
     if (auto* nl = netlink_of(o.get())) return netlink_recv(*nl, buf, n, flags);
-    *guest_errno() = o || fd < 0 ? 88 : kEBADF;  // ENOTSOCK
+    *guest_errno() = o ? 88 : kEBADF;  // ENOTSOCK
     return -1;
 }
 WINAPK_GUEST_ABI int64_t g_sendto(int fd, const void* buf, size_t n, int flags, const void* addr, uint32_t len) {

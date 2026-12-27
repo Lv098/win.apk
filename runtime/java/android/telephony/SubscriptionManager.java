@@ -284,7 +284,7 @@ public class SubscriptionManager {
     public void setSubscriptionOverrideCongested(int subId, boolean overrideCongested,
             int[] networkTypes, long expirationDurationMillis) { }
 
-    public void setOpportunistic(boolean opportunistic, int subId) { }
+    public boolean setOpportunistic(boolean opportunistic, int subId) { return false; }
 
     /** AOSP returns the sharing preference; nothing has ever been set. */
     public int getDeviceToDeviceStatusSharingPreference(int subscriptionId) {

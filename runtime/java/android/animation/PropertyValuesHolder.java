@@ -59,6 +59,15 @@ public class PropertyValuesHolder implements Cloneable {
         p.propertyName = name; p.evaluator = evaluator; p.setObjectValues(values);
         return p;
     }
+    /** AOSP (API 21): the values follow a path, each point through the converter (as it is without one). */
+    public static PropertyValuesHolder ofObject(String name, TypeConverter<PointF, ?> converter, Path path) {
+        PropertyValuesHolder p = new PropertyValuesHolder();
+        p.propertyName = name;
+        p.converter = converter;
+        p.pathData = (path != null) ? path.approximate(0.5f) : new float[0];
+        p.type = T_PATH;
+        return p;
+    }
     // AOSP signature: ofKeyframe(String, Keyframe...). Each Keyframe carries a
     // fraction + value; we evaluate the value for the master fraction by lerping
     // between the bracketing keyframes (matching AOSP's KeyframeSet for the

@@ -46,6 +46,30 @@ public class TimeUtils {
     /** AOSP has an implicit public default constructor here. */
     public TimeUtils() {}
 
+    /** @hide AOSP formatDuration, "+1h2m3s456ms": the sign, then every unit from the first that is not zero. */
+    public static void formatDuration(long duration, StringBuilder builder) {
+        if (duration == 0) {
+            builder.append('0');
+            return;
+        }
+        builder.append(duration > 0 ? '+' : '-');
+        long ms = Math.abs(duration);
+        long[] amounts = {ms / 86_400_000, ms / 3_600_000 % 24, ms / 60_000 % 60, ms / 1000 % 60};
+        boolean begun = false;
+        for (int i = 0; i < amounts.length; i++) {
+            begun |= amounts[i] > 0;
+            if (begun) builder.append(amounts[i]).append("dhms".charAt(i));
+        }
+        builder.append(ms % 1000).append("ms");
+    }
+
+    /** @hide */
+    public static String formatDuration(long duration) {
+        StringBuilder sb = new StringBuilder();
+        formatDuration(duration, sb);
+        return sb.toString();
+    }
+
     private static final String[] ZONEINFO_DIRS = {
         "/usr/share/zoneinfo",
         "/var/db/timezone/zoneinfo",   // macOS keeps a second copy here

@@ -106,6 +106,15 @@ public class BluetoothAdapter {
         return address != null && address.matches("([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}");
     }
 
+    /** AOSP (@SystemApi): a static random LE address, its two most significant bits set. */
+    public static boolean isAddressRandomStatic(String address) {
+        java.util.Objects.requireNonNull(address);
+        return checkBluetoothAddress(address) && (Integer.parseInt(address.split(":")[0], 16) & 0xC0) == 0xC0;
+    }
+
+    /** AOSP (@SystemApi): the controller filters no Transport Discovery Data here. */
+    public int getOffloadedTransportDiscoveryDataScanSupported() { return 11; }  // FEATURE_NOT_SUPPORTED
+
     /** AOSP: a ~12 s inquiry for classic devices, reported by
      *  DISCOVERY_STARTED, ACTION_FOUND for each device and DISCOVERY_FINISHED
      *  (BluetoothClassicService). False with the adapter off or, unless the
@@ -134,6 +143,11 @@ public class BluetoothAdapter {
             throw new IllegalArgumentException("Bluetooth address must be valid: " + address);
         }
         return new BluetoothDevice(address);
+    }
+
+    /** AOSP (API 33): an LE device by its address and the address's type. */
+    public BluetoothDevice getRemoteLeDevice(String address, int addressType) {
+        return new BluetoothDevice(address, addressType);
     }
 
     public BluetoothDevice getRemoteDevice(byte[] address) {
@@ -237,6 +251,24 @@ public class BluetoothAdapter {
     public interface LeScanCallback {
         void onLeScan(BluetoothDevice device, int rssi, byte[] scanRecord);
     }
+
+    // LE Audio: Windows plays to such a device itself, and offers an app none of it.
+    public int isLeAudioSupported() { return leFeatureAbsent(); }
+    public int isLeAudioBroadcastSourceSupported() { return leFeatureAbsent(); }
+    public int isLeAudioBroadcastAssistantSupported() { return leFeatureAbsent(); }
+    private int leFeatureAbsent() {
+        return isEnabled() ? BluetoothStatusCodes.FEATURE_NOT_SUPPORTED
+                : BluetoothStatusCodes.ERROR_BLUETOOTH_NOT_ENABLED;
+    }
+
+    /** AOSP: one, unless the device says it plays to more. */
+    public int getMaxConnectedAudioDevices() { return isEnabled() ? 1 : -1; }
+
+    /** AOSP: null while the adapter is off; its default is two minutes. */
+    public java.time.Duration getDiscoverableTimeout() {
+        return isEnabled() ? java.time.Duration.ofSeconds(120) : null;
+    }
+
     public boolean isLe2MPhySupported() { return false; }
     public boolean isLeCodedPhySupported() { return false; }
     public boolean isOffloadedFilteringSupported() { return false; }

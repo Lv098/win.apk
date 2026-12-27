@@ -19,5 +19,5 @@ public class BackupDataOutput {
      *  AOSP's value for a plain cloud transport with neither feature. An agent
      *  branches on this to decide whether to include sensitive data, so
      *  claiming a flag we cannot honour would be the harmful answer. */
-    public long getTransportFlags() { return 0L; }
+    public int getTransportFlags() { return 0; }
 }

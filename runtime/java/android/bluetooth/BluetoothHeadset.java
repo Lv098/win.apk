@@ -55,6 +55,10 @@ public final class BluetoothHeadset implements BluetoothProfile {
 
     public boolean stopVoiceRecognition(BluetoothDevice device) { return false; }
 
+    public boolean isNoiseReductionSupported(BluetoothDevice device) { return false; }
+
+    public boolean isVoiceRecognitionSupported(BluetoothDevice device) { return false; }
+
     public boolean isAudioConnected(BluetoothDevice device) { return false; }
 
     public boolean sendVendorSpecificResultCode(BluetoothDevice device, String command,

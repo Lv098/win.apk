@@ -41,9 +41,23 @@ public class IpSecManager {
         throw new ResourceUnavailableException("IPsec not supported");
     }
 
+    // A socket that cannot be protected says so: traffic the app takes for encrypted must not go out in
+    // the clear. Removing what was never applied succeeds, as on a phone.
     public void applyTransportModeTransform(java.net.Socket socket, int direction,
-            Object transform) throws java.io.IOException {}
+            IpSecTransform transform) throws java.io.IOException {
+        throw new java.io.IOException("IPsec not supported");
+    }
+    public void applyTransportModeTransform(java.net.DatagramSocket socket, int direction,
+            IpSecTransform transform) throws java.io.IOException {
+        throw new java.io.IOException("IPsec not supported");
+    }
+    public void applyTransportModeTransform(java.io.FileDescriptor socket, int direction,
+            IpSecTransform transform) throws java.io.IOException {
+        throw new java.io.IOException("IPsec not supported");
+    }
     public void removeTransportModeTransforms(java.net.Socket socket) throws java.io.IOException {}
+    public void removeTransportModeTransforms(java.net.DatagramSocket socket) throws java.io.IOException {}
+    public void removeTransportModeTransforms(java.io.FileDescriptor socket) throws java.io.IOException {}
 
     public static final class SecurityParameterIndex implements AutoCloseable {
         private SecurityParameterIndex() {}

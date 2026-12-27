@@ -85,16 +85,14 @@ public final class StrictMode {
             public VmPolicy build() { return LAX; }
         }
     }
-    public interface OnThreadViolationListener { void onThreadViolation(Violation v); }
-    public interface OnVmViolationListener { void onVmViolation(Violation v); }
-    public static class Violation extends Throwable {
-        public Violation() { super(); }
-        public Violation(String s) { super(s); }
-    }
+    public interface OnThreadViolationListener { void onThreadViolation(android.os.strictmode.Violation v); }
+    public interface OnVmViolationListener { void onVmViolation(android.os.strictmode.Violation v); }
     public static void setThreadPolicy(ThreadPolicy policy) {}
     public static void setVmPolicy(VmPolicy policy) {}
     public static ThreadPolicy getThreadPolicy() { return ThreadPolicy.LAX; }
     public static VmPolicy getVmPolicy() { return VmPolicy.LAX; }
+    /** AOSP (@hide): lifts the VM policy and answers the one before it, for CalendarContract's alarms. */
+    public static VmPolicy allowVmViolations() { return VmPolicy.LAX; }
     public static ThreadPolicy allowThreadDiskReads() { return ThreadPolicy.LAX; }
     public static ThreadPolicy allowThreadDiskWrites() { return ThreadPolicy.LAX; }
     public static void enableDefaults() {}

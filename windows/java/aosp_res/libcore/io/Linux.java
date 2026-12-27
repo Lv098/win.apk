@@ -1,9 +1,5 @@
 package libcore.io;
 
-import static android.system.OsConstants.ENOSYS;
-
-import android.system.ErrnoException;
-
 /**
  * Win.apk's libcore.io.Linux: the Os that {@code Libcore.rawOs} and {@code Libcore.os} (through
  * BlockGuardOs) wrap. AOSP's is all natives (libcore_io_Linux.cpp), which HotSpot has no library
@@ -11,51 +7,41 @@ import android.system.ErrnoException;
  * call threw UnsatisfiedLinkError (AliExpress' LinuxTaskTracker reads {@code Libcore.os.sysconf}
  * by reflection during its first activity's onCreate). This one, compiled over android-all's in
  * build_aosp_res.sh, answers each call as android.system.Os does: Win.apk's Os already answers
- * them as a phone does (its natives are the host's). What Win.apk's Os has not got fails with
- * ENOSYS, the errno a kernel gives for a system call it does not have, which apps already handle
- * as an ErrnoException; the few calls that cannot throw one answer as bionic does with nothing
- * to report (no tty, no fdsan tag, no interface by that name).
+ * them as a phone does (its natives are the host's). The descriptors' fdsan tags, which Win.apk has
+ * none of, answer as bionic does for a descriptor with no owner.
  *
  * The method list is libcore.io.Os of android-all 14; the bodies were generated from it and
  * android.system.Os's statics, so a call Win.apk's Os learns later is one line here.
  */
 public final class Linux implements Os {
-    /** The process's file mode creation mask, as umask(2) keeps it: an app's process starts with 077. */
-    private static int umask = 077;
-
     Linux() {}
 
     @Override public java.io.FileDescriptor accept(java.io.FileDescriptor a0, java.net.SocketAddress a1) throws android.system.ErrnoException, java.net.SocketException {
-        throw new ErrnoException("accept", ENOSYS);
+        return android.system.Os.accept(a0, a1);
     }
 
     @Override public boolean access(java.lang.String a0, int a1) throws android.system.ErrnoException {
-        android.system.Os.stat(a0);  // throws ENOENT as access(2) does when the path is missing
-        return true;
+        return android.system.Os.access(a0, a1);
     }
 
     @Override public java.net.InetAddress[] android_getaddrinfo(java.lang.String a0, android.system.StructAddrinfo a1, int a2) throws android.system.GaiException {
-        try {
-            return java.net.InetAddress.getAllByName(a0);
-        } catch (java.net.UnknownHostException e) {
-            throw new android.system.GaiException("android_getaddrinfo", android.system.OsConstants.EAI_NODATA);
-        }
+        return android.system.Os.android_getaddrinfo(a0, a1, a2);
     }
 
     @Override public void bind(java.io.FileDescriptor a0, java.net.InetAddress a1, int a2) throws android.system.ErrnoException, java.net.SocketException {
-        throw new ErrnoException("bind", ENOSYS);
+        android.system.Os.bind(a0, a1, a2);
     }
 
     @Override public void bind(java.io.FileDescriptor a0, java.net.SocketAddress a1) throws android.system.ErrnoException, java.net.SocketException {
-        throw new ErrnoException("bind", ENOSYS);
+        android.system.Os.bind(a0, a1);
     }
 
     @Override public android.system.StructCapUserData[] capget(android.system.StructCapUserHeader a0) throws android.system.ErrnoException {
-        throw new ErrnoException("capget", ENOSYS);
+        return android.system.Os.capget(a0);
     }
 
     @Override public void capset(android.system.StructCapUserHeader a0, android.system.StructCapUserData[] a1) throws android.system.ErrnoException {
-        throw new ErrnoException("capset", ENOSYS);
+        android.system.Os.capset(a0, a1);
     }
 
     @Override public void chmod(java.lang.String a0, int a1) throws android.system.ErrnoException {
@@ -87,11 +73,11 @@ public final class Linux implements Os {
     }
 
     @Override public void connect(java.io.FileDescriptor a0, java.net.InetAddress a1, int a2) throws android.system.ErrnoException, java.net.SocketException {
-        throw new ErrnoException("connect", ENOSYS);
+        android.system.Os.connect(a0, a1, a2);
     }
 
     @Override public void connect(java.io.FileDescriptor a0, java.net.SocketAddress a1) throws android.system.ErrnoException, java.net.SocketException {
-        throw new ErrnoException("connect", ENOSYS);
+        android.system.Os.connect(a0, a1);
     }
 
     @Override public java.io.FileDescriptor dup(java.io.FileDescriptor a0) throws android.system.ErrnoException {
@@ -103,17 +89,15 @@ public final class Linux implements Os {
     }
 
     @Override public java.lang.String[] environ() {
-        java.util.List<String> out = new java.util.ArrayList<>();
-        for (java.util.Map.Entry<String, String> e : System.getenv().entrySet()) out.add(e.getKey() + "=" + e.getValue());
-        return out.toArray(new String[0]);
+        return android.system.Os.environ();
     }
 
     @Override public void execv(java.lang.String a0, java.lang.String[] a1) throws android.system.ErrnoException {
-        throw new ErrnoException("execv", ENOSYS);
+        android.system.Os.execv(a0, a1);
     }
 
     @Override public void execve(java.lang.String a0, java.lang.String[] a1, java.lang.String[] a2) throws android.system.ErrnoException {
-        throw new ErrnoException("execve", ENOSYS);
+        android.system.Os.execve(a0, a1, a2);
     }
 
     @Override public void fchmod(java.io.FileDescriptor a0, int a1) throws android.system.ErrnoException {
@@ -125,11 +109,11 @@ public final class Linux implements Os {
     }
 
     @Override public int fcntlInt(java.io.FileDescriptor a0, int a1, int a2) throws android.system.ErrnoException {
-        throw new ErrnoException("fcntlInt", ENOSYS);
+        return android.system.Os.fcntlInt(a0, a1, a2);
     }
 
     @Override public int fcntlVoid(java.io.FileDescriptor a0, int a1) throws android.system.ErrnoException {
-        throw new ErrnoException("fcntlVoid", ENOSYS);
+        return android.system.Os.fcntlVoid(a0, a1);
     }
 
     @Override public void fdatasync(java.io.FileDescriptor a0) throws android.system.ErrnoException {
@@ -153,7 +137,7 @@ public final class Linux implements Os {
     }
 
     @Override public java.lang.String gai_strerror(int a0) {
-        return "getaddrinfo error " + a0;
+        return android.system.Os.gai_strerror(a0);
     }
 
     @Override public int getegid() {
@@ -173,15 +157,15 @@ public final class Linux implements Os {
     }
 
     @Override public java.lang.String getnameinfo(java.net.InetAddress a0, int a1) throws android.system.GaiException {
-        return a0.getHostName();
+        return android.system.Os.getnameinfo(a0, a1);
     }
 
     @Override public java.net.SocketAddress getpeername(java.io.FileDescriptor a0) throws android.system.ErrnoException {
-        throw new ErrnoException("getpeername", ENOSYS);
+        return android.system.Os.getpeername(a0);
     }
 
     @Override public int getpgid(int a0) throws android.system.ErrnoException {
-        throw new ErrnoException("getpgid", ENOSYS);
+        return android.system.Os.getpgid(a0);
     }
 
     @Override public int getpid() {
@@ -193,43 +177,43 @@ public final class Linux implements Os {
     }
 
     @Override public android.system.StructPasswd getpwnam(java.lang.String a0) throws android.system.ErrnoException {
-        throw new ErrnoException("getpwnam", ENOSYS);
+        return android.system.Os.getpwnam(a0);
     }
 
     @Override public android.system.StructPasswd getpwuid(int a0) throws android.system.ErrnoException {
-        throw new ErrnoException("getpwuid", ENOSYS);
+        return android.system.Os.getpwuid(a0);
     }
 
     @Override public android.system.StructRlimit getrlimit(int a0) throws android.system.ErrnoException {
-        throw new ErrnoException("getrlimit", ENOSYS);
+        return android.system.Os.getrlimit(a0);
     }
 
     @Override public java.net.SocketAddress getsockname(java.io.FileDescriptor a0) throws android.system.ErrnoException {
-        throw new ErrnoException("getsockname", ENOSYS);
+        return android.system.Os.getsockname(a0);
     }
 
     @Override public int getsockoptByte(java.io.FileDescriptor a0, int a1, int a2) throws android.system.ErrnoException {
-        throw new ErrnoException("getsockoptByte", ENOSYS);
+        return android.system.Os.getsockoptByte(a0, a1, a2);
     }
 
     @Override public java.net.InetAddress getsockoptInAddr(java.io.FileDescriptor a0, int a1, int a2) throws android.system.ErrnoException {
-        throw new ErrnoException("getsockoptInAddr", ENOSYS);
+        return android.system.Os.getsockoptInAddr(a0, a1, a2);
     }
 
     @Override public int getsockoptInt(java.io.FileDescriptor a0, int a1, int a2) throws android.system.ErrnoException {
-        throw new ErrnoException("getsockoptInt", ENOSYS);
+        return android.system.Os.getsockoptInt(a0, a1, a2);
     }
 
     @Override public android.system.StructLinger getsockoptLinger(java.io.FileDescriptor a0, int a1, int a2) throws android.system.ErrnoException {
-        throw new ErrnoException("getsockoptLinger", ENOSYS);
+        return android.system.Os.getsockoptLinger(a0, a1, a2);
     }
 
     @Override public android.system.StructTimeval getsockoptTimeval(java.io.FileDescriptor a0, int a1, int a2) throws android.system.ErrnoException {
-        throw new ErrnoException("getsockoptTimeval", ENOSYS);
+        return android.system.Os.getsockoptTimeval(a0, a1, a2);
     }
 
     @Override public android.system.StructUcred getsockoptUcred(java.io.FileDescriptor a0, int a1, int a2) throws android.system.ErrnoException {
-        throw new ErrnoException("getsockoptUcred", ENOSYS);
+        return android.system.Os.getsockoptUcred(a0, a1, a2);
     }
 
     @Override public int gettid() {
@@ -241,54 +225,47 @@ public final class Linux implements Os {
     }
 
     @Override public byte[] getxattr(java.lang.String a0, java.lang.String a1) throws android.system.ErrnoException {
-        throw new ErrnoException("getxattr", ENOSYS);
+        return android.system.Os.getxattr(a0, a1);
     }
 
     @Override public android.system.StructIfaddrs[] getifaddrs() throws android.system.ErrnoException {
-        throw new ErrnoException("getifaddrs", ENOSYS);
+        return android.system.Os.getifaddrs();
     }
 
     @Override public java.lang.String if_indextoname(int a0) {
-        return null;
+        return android.system.Os.if_indextoname(a0);
     }
 
     @Override public int if_nametoindex(java.lang.String a0) {
-        return 0;
+        return android.system.Os.if_nametoindex(a0);
     }
 
     @Override public java.net.InetAddress inet_pton(int a0, java.lang.String a1) {
-        try {
-            if (a1 == null || a1.isEmpty() || !(a1.indexOf(':') >= 0 || Character.digit(a1.charAt(0), 16) >= 0)) return null;
-            java.net.InetAddress a = java.net.InetAddress.getByName(a1);
-            boolean v6 = a instanceof java.net.Inet6Address;
-            return (a0 == android.system.OsConstants.AF_INET6) == v6 ? a : null;
-        } catch (java.net.UnknownHostException e) {
-            return null;
-        }
+        return android.system.Os.inet_pton(a0, a1);
     }
 
     @Override public int ioctlFlags(java.io.FileDescriptor a0, java.lang.String a1) throws android.system.ErrnoException {
-        throw new ErrnoException("ioctlFlags", ENOSYS);
+        return com.macapk.loader.OsCalls.ioctlInterface(a0, 0x8913, a1);  // SIOCGIFFLAGS
     }
 
     @Override public java.net.InetAddress ioctlInetAddress(java.io.FileDescriptor a0, int a1, java.lang.String a2) throws android.system.ErrnoException {
-        throw new ErrnoException("ioctlInetAddress", ENOSYS);
+        return android.system.Os.ioctlInetAddress(a0, a1, a2);
     }
 
     @Override public int ioctlInt(java.io.FileDescriptor a0, int a1) throws android.system.ErrnoException {
-        throw new ErrnoException("ioctlInt", ENOSYS);
+        return android.system.Os.ioctlInt(a0, a1);
     }
 
     @Override public int ioctlMTU(java.io.FileDescriptor a0, java.lang.String a1) throws android.system.ErrnoException {
-        throw new ErrnoException("ioctlMTU", ENOSYS);
+        return com.macapk.loader.OsCalls.ioctlInterface(a0, 0x8921, a1);  // SIOCGIFMTU
     }
 
     @Override public boolean isatty(java.io.FileDescriptor a0) {
-        return false;
+        return android.system.Os.isatty(a0);
     }
 
     @Override public void kill(int a0, int a1) throws android.system.ErrnoException {
-        throw new ErrnoException("kill", ENOSYS);
+        android.system.Os.kill(a0, a1);
     }
 
     @Override public void lchown(java.lang.String a0, int a1, int a2) throws android.system.ErrnoException {
@@ -296,15 +273,15 @@ public final class Linux implements Os {
     }
 
     @Override public void link(java.lang.String a0, java.lang.String a1) throws android.system.ErrnoException {
-        throw new ErrnoException("link", ENOSYS);
+        android.system.Os.link(a0, a1);
     }
 
     @Override public void listen(java.io.FileDescriptor a0, int a1) throws android.system.ErrnoException {
-        throw new ErrnoException("listen", ENOSYS);
+        android.system.Os.listen(a0, a1);
     }
 
     @Override public java.lang.String[] listxattr(java.lang.String a0) throws android.system.ErrnoException {
-        throw new ErrnoException("listxattr", ENOSYS);
+        return android.system.Os.listxattr(a0);
     }
 
     @Override public long lseek(java.io.FileDescriptor a0, long a1, int a2) throws android.system.ErrnoException {
@@ -320,7 +297,7 @@ public final class Linux implements Os {
     }
 
     @Override public void mincore(long a0, long a1, byte[] a2) throws android.system.ErrnoException {
-        throw new ErrnoException("mincore", ENOSYS);
+        android.system.Os.mincore(a0, a1, a2);
     }
 
     @Override public void mkdir(java.lang.String a0, int a1) throws android.system.ErrnoException {
@@ -332,23 +309,23 @@ public final class Linux implements Os {
     }
 
     @Override public void mlock(long a0, long a1) throws android.system.ErrnoException {
-        throw new ErrnoException("mlock", ENOSYS);
+        android.system.Os.mlock(a0, a1);
     }
 
     @Override public long mmap(long a0, long a1, int a2, int a3, java.io.FileDescriptor a4, long a5) throws android.system.ErrnoException {
-        throw new ErrnoException("mmap", ENOSYS);
+        return android.system.Os.mmap(a0, a1, a2, a3, a4, a5);
     }
 
     @Override public void msync(long a0, long a1, int a2) throws android.system.ErrnoException {
-        throw new ErrnoException("msync", ENOSYS);
+        android.system.Os.msync(a0, a1, a2);
     }
 
     @Override public void munlock(long a0, long a1) throws android.system.ErrnoException {
-        throw new ErrnoException("munlock", ENOSYS);
+        android.system.Os.munlock(a0, a1);
     }
 
     @Override public void munmap(long a0, long a1) throws android.system.ErrnoException {
-        throw new ErrnoException("munmap", ENOSYS);
+        android.system.Os.munmap(a0, a1);
     }
 
     @Override public java.io.FileDescriptor open(java.lang.String a0, int a1, int a2) throws android.system.ErrnoException {
@@ -356,11 +333,11 @@ public final class Linux implements Os {
     }
 
     @Override public java.io.FileDescriptor[] pipe2(int a0) throws android.system.ErrnoException {
-        throw new ErrnoException("pipe2", ENOSYS);
+        return android.system.Os.pipe2(a0);
     }
 
     @Override public int poll(android.system.StructPollfd[] a0, int a1) throws android.system.ErrnoException {
-        throw new ErrnoException("poll", ENOSYS);
+        return android.system.Os.poll(a0, a1);
     }
 
     @Override public void posix_fallocate(java.io.FileDescriptor a0, long a1, long a2) throws android.system.ErrnoException {
@@ -372,7 +349,7 @@ public final class Linux implements Os {
     }
 
     @Override public int pread(java.io.FileDescriptor a0, java.nio.ByteBuffer a1, long a2) throws android.system.ErrnoException, java.io.InterruptedIOException {
-        throw new ErrnoException("pread", ENOSYS);
+        return android.system.Os.pread(a0, a1, a2);
     }
 
     @Override public int pread(java.io.FileDescriptor a0, byte[] a1, int a2, int a3, long a4) throws android.system.ErrnoException, java.io.InterruptedIOException {
@@ -380,7 +357,7 @@ public final class Linux implements Os {
     }
 
     @Override public int pwrite(java.io.FileDescriptor a0, java.nio.ByteBuffer a1, long a2) throws android.system.ErrnoException, java.io.InterruptedIOException {
-        throw new ErrnoException("pwrite", ENOSYS);
+        return android.system.Os.pwrite(a0, a1, a2);
     }
 
     @Override public int pwrite(java.io.FileDescriptor a0, byte[] a1, int a2, int a3, long a4) throws android.system.ErrnoException, java.io.InterruptedIOException {
@@ -400,23 +377,23 @@ public final class Linux implements Os {
     }
 
     @Override public java.lang.String realpath(java.lang.String a0) throws android.system.ErrnoException {
-        throw new ErrnoException("realpath", ENOSYS);
+        return android.system.Os.realpath(a0);
     }
 
     @Override public int readv(java.io.FileDescriptor a0, java.lang.Object[] a1, int[] a2, int[] a3) throws android.system.ErrnoException, java.io.InterruptedIOException {
-        throw new ErrnoException("readv", ENOSYS);
+        return android.system.Os.readv(a0, a1, a2, a3);
     }
 
     @Override public int recvfrom(java.io.FileDescriptor a0, java.nio.ByteBuffer a1, int a2, java.net.InetSocketAddress a3) throws android.system.ErrnoException, java.net.SocketException {
-        throw new ErrnoException("recvfrom", ENOSYS);
+        return android.system.Os.recvfrom(a0, a1, a2, a3);
     }
 
     @Override public int recvfrom(java.io.FileDescriptor a0, byte[] a1, int a2, int a3, int a4, java.net.InetSocketAddress a5) throws android.system.ErrnoException, java.net.SocketException {
-        throw new ErrnoException("recvfrom", ENOSYS);
+        return android.system.Os.recvfrom(a0, a1, a2, a3, a4, a5);
     }
 
     @Override public int recvmsg(java.io.FileDescriptor a0, android.system.StructMsghdr a1, int a2) throws android.system.ErrnoException, java.net.SocketException {
-        throw new ErrnoException("recvmsg", ENOSYS);
+        return android.system.Os.recvmsg(a0, a1, a2);
     }
 
     @Override public void remove(java.lang.String a0) throws android.system.ErrnoException {
@@ -424,7 +401,7 @@ public final class Linux implements Os {
     }
 
     @Override public void removexattr(java.lang.String a0, java.lang.String a1) throws android.system.ErrnoException {
-        throw new ErrnoException("removexattr", ENOSYS);
+        android.system.Os.removexattr(a0, a1);
     }
 
     @Override public void rename(java.lang.String a0, java.lang.String a1) throws android.system.ErrnoException {
@@ -432,27 +409,27 @@ public final class Linux implements Os {
     }
 
     @Override public int sendmsg(java.io.FileDescriptor a0, android.system.StructMsghdr a1, int a2) throws android.system.ErrnoException, java.net.SocketException {
-        throw new ErrnoException("sendmsg", ENOSYS);
+        return android.system.Os.sendmsg(a0, a1, a2);
     }
 
     @Override public int sendto(java.io.FileDescriptor a0, java.nio.ByteBuffer a1, int a2, java.net.InetAddress a3, int a4) throws android.system.ErrnoException, java.net.SocketException {
-        throw new ErrnoException("sendto", ENOSYS);
+        return android.system.Os.sendto(a0, a1, a2, a3, a4);
     }
 
     @Override public int sendto(java.io.FileDescriptor a0, byte[] a1, int a2, int a3, int a4, java.net.InetAddress a5, int a6) throws android.system.ErrnoException, java.net.SocketException {
-        throw new ErrnoException("sendto", ENOSYS);
+        return android.system.Os.sendto(a0, a1, a2, a3, a4, a5, a6);
     }
 
     @Override public int sendto(java.io.FileDescriptor a0, byte[] a1, int a2, int a3, int a4, java.net.SocketAddress a5) throws android.system.ErrnoException, java.net.SocketException {
-        throw new ErrnoException("sendto", ENOSYS);
+        return android.system.Os.sendto(a0, a1, a2, a3, a4, a5);
     }
 
     @Override public long sendfile(java.io.FileDescriptor a0, java.io.FileDescriptor a1, android.system.Int64Ref a2, long a3) throws android.system.ErrnoException {
-        throw new ErrnoException("sendfile", ENOSYS);
+        return android.system.Os.sendfile(a0, a1, a2, a3);
     }
 
     @Override public void setegid(int a0) throws android.system.ErrnoException {
-        throw new ErrnoException("setegid", ENOSYS);
+        android.system.Os.setegid(a0);
     }
 
     @Override public void setenv(java.lang.String a0, java.lang.String a1, boolean a2) throws android.system.ErrnoException {
@@ -460,79 +437,79 @@ public final class Linux implements Os {
     }
 
     @Override public void seteuid(int a0) throws android.system.ErrnoException {
-        throw new ErrnoException("seteuid", ENOSYS);
+        android.system.Os.seteuid(a0);
     }
 
     @Override public void setgid(int a0) throws android.system.ErrnoException {
-        throw new ErrnoException("setgid", ENOSYS);
+        android.system.Os.setgid(a0);
     }
 
     @Override public void setpgid(int a0, int a1) throws android.system.ErrnoException {
-        throw new ErrnoException("setpgid", ENOSYS);
+        android.system.Os.setpgid(a0, a1);
     }
 
     @Override public void setregid(int a0, int a1) throws android.system.ErrnoException {
-        throw new ErrnoException("setregid", ENOSYS);
+        android.system.Os.setregid(a0, a1);
     }
 
     @Override public void setreuid(int a0, int a1) throws android.system.ErrnoException {
-        throw new ErrnoException("setreuid", ENOSYS);
+        android.system.Os.setreuid(a0, a1);
     }
 
     @Override public int setsid() throws android.system.ErrnoException {
-        throw new ErrnoException("setsid", ENOSYS);
+        return android.system.Os.setsid();
     }
 
     @Override public void setsockoptByte(java.io.FileDescriptor a0, int a1, int a2, int a3) throws android.system.ErrnoException {
-        throw new ErrnoException("setsockoptByte", ENOSYS);
+        android.system.Os.setsockoptByte(a0, a1, a2, a3);
     }
 
     @Override public void setsockoptIfreq(java.io.FileDescriptor a0, int a1, int a2, java.lang.String a3) throws android.system.ErrnoException {
-        throw new ErrnoException("setsockoptIfreq", ENOSYS);
+        android.system.Os.setsockoptIfreq(a0, a1, a2, a3);
     }
 
     @Override public void setsockoptInt(java.io.FileDescriptor a0, int a1, int a2, int a3) throws android.system.ErrnoException {
-        throw new ErrnoException("setsockoptInt", ENOSYS);
+        android.system.Os.setsockoptInt(a0, a1, a2, a3);
     }
 
     @Override public void setsockoptIpMreqn(java.io.FileDescriptor a0, int a1, int a2, int a3) throws android.system.ErrnoException {
-        throw new ErrnoException("setsockoptIpMreqn", ENOSYS);
+        android.system.Os.setsockoptIpMreqn(a0, a1, a2, a3);
     }
 
     @Override public void setsockoptGroupReq(java.io.FileDescriptor a0, int a1, int a2, android.system.StructGroupReq a3) throws android.system.ErrnoException {
-        throw new ErrnoException("setsockoptGroupReq", ENOSYS);
+        android.system.Os.setsockoptGroupReq(a0, a1, a2, a3);
     }
 
     @Override public void setsockoptLinger(java.io.FileDescriptor a0, int a1, int a2, android.system.StructLinger a3) throws android.system.ErrnoException {
-        throw new ErrnoException("setsockoptLinger", ENOSYS);
+        android.system.Os.setsockoptLinger(a0, a1, a2, a3);
     }
 
     @Override public void setsockoptTimeval(java.io.FileDescriptor a0, int a1, int a2, android.system.StructTimeval a3) throws android.system.ErrnoException {
-        throw new ErrnoException("setsockoptTimeval", ENOSYS);
+        android.system.Os.setsockoptTimeval(a0, a1, a2, a3);
     }
 
     @Override public void setuid(int a0) throws android.system.ErrnoException {
-        throw new ErrnoException("setuid", ENOSYS);
+        android.system.Os.setuid(a0);
     }
 
     @Override public void setxattr(java.lang.String a0, java.lang.String a1, byte[] a2, int a3) throws android.system.ErrnoException {
-        throw new ErrnoException("setxattr", ENOSYS);
+        android.system.Os.setxattr(a0, a1, a2, a3);
     }
 
     @Override public void shutdown(java.io.FileDescriptor a0, int a1) throws android.system.ErrnoException {
-        throw new ErrnoException("shutdown", ENOSYS);
+        android.system.Os.shutdown(a0, a1);
     }
 
     @Override public java.io.FileDescriptor socket(int a0, int a1, int a2) throws android.system.ErrnoException {
-        throw new ErrnoException("socket", ENOSYS);
+        return android.system.Os.socket(a0, a1, a2);
     }
 
     @Override public void socketpair(int a0, int a1, int a2, java.io.FileDescriptor a3, java.io.FileDescriptor a4) throws android.system.ErrnoException {
-        throw new ErrnoException("socketpair", ENOSYS);
+        android.system.Os.socketpair(a0, a1, a2, a3, a4);
     }
 
     @Override public long splice(java.io.FileDescriptor a0, android.system.Int64Ref a1, java.io.FileDescriptor a2, android.system.Int64Ref a3, long a4, int a5) throws android.system.ErrnoException {
-        throw new ErrnoException("splice", ENOSYS);
+        return android.system.Os.splice(a0, a1, a2, a3, a4, a5);
     }
 
     @Override public android.system.StructStat stat(java.lang.String a0) throws android.system.ErrnoException {
@@ -544,11 +521,11 @@ public final class Linux implements Os {
     }
 
     @Override public java.lang.String strerror(int a0) {
-        return "errno " + a0;
+        return android.system.Os.strerror(a0);
     }
 
     @Override public java.lang.String strsignal(int a0) {
-        return "Signal " + a0;
+        return android.system.Os.strsignal(a0);
     }
 
     @Override public void symlink(java.lang.String a0, java.lang.String a1) throws android.system.ErrnoException {
@@ -560,17 +537,15 @@ public final class Linux implements Os {
     }
 
     @Override public void tcdrain(java.io.FileDescriptor a0) throws android.system.ErrnoException {
-        throw new ErrnoException("tcdrain", ENOSYS);
+        android.system.Os.tcdrain(a0);
     }
 
     @Override public void tcsendbreak(java.io.FileDescriptor a0, int a1) throws android.system.ErrnoException {
-        throw new ErrnoException("tcsendbreak", ENOSYS);
+        android.system.Os.tcsendbreak(a0, a1);
     }
 
     @Override public int umask(int a0) {
-        int old = umask;
-        umask = a0 & 0777;
-        return old;
+        return android.system.Os.umask(a0);
     }
 
     @Override public android.system.StructUtsname uname() {
@@ -586,7 +561,7 @@ public final class Linux implements Os {
     }
 
     @Override public int waitpid(int a0, android.system.Int32Ref a1, int a2) throws android.system.ErrnoException {
-        throw new ErrnoException("waitpid", ENOSYS);
+        return android.system.Os.waitpid(a0, a1, a2);
     }
 
     @Override public int write(java.io.FileDescriptor a0, java.nio.ByteBuffer a1) throws android.system.ErrnoException, java.io.InterruptedIOException {
@@ -598,6 +573,6 @@ public final class Linux implements Os {
     }
 
     @Override public int writev(java.io.FileDescriptor a0, java.lang.Object[] a1, int[] a2, int[] a3) throws android.system.ErrnoException, java.io.InterruptedIOException {
-        throw new ErrnoException("writev", ENOSYS);
+        return android.system.Os.writev(a0, a1, a2, a3);
     }
 }

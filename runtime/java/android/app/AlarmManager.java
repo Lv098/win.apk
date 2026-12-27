@@ -194,6 +194,11 @@ public class AlarmManager {
         scheduleListener(type, windowStartMillis, listener, executor);
     }
 
+    public void setWindow(int type, long windowStartMillis, long windowLengthMillis, String tag,
+                          java.util.concurrent.Executor executor, OnAlarmListener listener) {
+        scheduleListener(type, windowStartMillis, listener, executor);
+    }
+
     public void setTime(long millis) {}
     public void setTimeZone(String timeZone) {}
 

@@ -38,6 +38,12 @@ public class StorageManager {
     public static final UUID UUID_DEFAULT =
             UUID.fromString("41217664-9172-527a-b3d5-edabb50a7d69");
 
+    /** AOSP (hidden) StorageManager.convert(UUID): a volume's UUID as its name, null for private
+     *  internal storage. */
+    public static String convert(UUID storageUuid) {
+        return UUID_DEFAULT.equals(storageUuid) ? null : storageUuid.toString();
+    }
+
     /** AOSP (hidden): a volume's name as its UUID, StorageManager.convert(String). Null is
      *  private internal storage; a FAT volume id XXXX-YYYY is coerced as AOSP coerces it. */
     public static UUID convert(String uuid) {
@@ -55,18 +61,29 @@ public class StorageManager {
      *  getStorageVolumes().get(0) (AOSP's own documented idiom) sees the
      *  same object, matching "the primary shared storage device" being a
      *  single stable identity on a real device. */
-    private static final StorageVolume PRIMARY_VOLUME = new StorageVolume();
+    private static StorageVolume sPrimaryVolume;
+
+    /** A phone's own shared storage: emulated on the internal one, with no file system UUID of its own. */
+    private static synchronized StorageVolume primaryVolume() {
+        if (sPrimaryVolume == null) {
+            java.io.File path = android.os.Environment.getExternalStorageDirectory();
+            sPrimaryVolume = new StorageVolume("emulated;0", path, path, "Internal shared storage", true, false, true,
+                    false, false, 0L, android.os.UserHandle.SYSTEM, UUID_DEFAULT, null,
+                    android.os.Environment.MEDIA_MOUNTED);
+        }
+        return sPrimaryVolume;
+    }
 
     public StorageManager() {}
 
     public List<StorageVolume> getStorageVolumes() {
-        return Collections.singletonList(PRIMARY_VOLUME);
+        return Collections.singletonList(primaryVolume());
     }
     public StorageVolume getStorageVolume(java.io.File file) {
-        return (file != null) ? PRIMARY_VOLUME : null;
+        return (file != null) ? primaryVolume() : null;
     }
     public StorageVolume getPrimaryStorageVolume() {
-        return PRIMARY_VOLUME;
+        return primaryVolume();
     }
     /** AOSP: "Return the UUID that uniquely identifies the storage volume that
      *  hosts the given path" -- it returns a real UUID or throws IOException,
@@ -83,7 +100,7 @@ public class StorageManager {
      *  Aurora quirk. The correct value was already declared two lines above
      *  this method the whole time.
      *
-     *  Mac.apk models exactly one volume (PRIMARY_VOLUME), so every path on it
+     *  Mac.apk models exactly one volume (primaryVolume), so every path on it
      *  is UUID_DEFAULT. */
     public java.util.UUID getUuidForPath(java.io.File path) {
         return UUID_DEFAULT;
@@ -103,7 +120,7 @@ public class StorageManager {
      *  and over-reporting would just move the failure to the write itself. */
     public long getAllocatableBytes(java.util.UUID storageUuid) {
         try {
-            java.io.File root = PRIMARY_VOLUME.getDirectory();
+            java.io.File root = primaryVolume().getDirectory();
             if (root == null) return 0L;
             long usable = root.getUsableSpace();
             return usable > 0L ? usable : 0L;
@@ -181,13 +198,13 @@ public class StorageManager {
      *  Mac.apk imposes no per-app cache quota; report the volume's free space. */
     public long getCacheQuotaBytes(java.util.UUID storageUuid) { return Long.MAX_VALUE; }
 
-    /** AOSP: @NonNull. Returns the shared PRIMARY_VOLUME rather than a fresh
+    /** AOSP: @NonNull. Returns the shared primary volume rather than a fresh
      *  instance, so a caller comparing the result against
      *  getPrimaryStorageVolume() or getStorageVolumes().get(0) sees the same
      *  identity -- Mac.apk models exactly one volume, and handing back a new
      *  object each call made == fail for no reason a device would. */
     public android.os.storage.StorageVolume getStorageVolume(android.net.Uri uri) {
-        return PRIMARY_VOLUME;
+        return primaryVolume();
     }
 
     // ---- AOSP public constants (core/java/android/os/storage/StorageManager.java)
@@ -213,7 +230,7 @@ public class StorageManager {
      *  the given storage volume". Mac.apk keeps the app's cache under its data
      *  dir, so this is measurable rather than guessable: walk it. */
     public long getCacheSizeBytes(java.util.UUID storageUuid) throws java.io.IOException {
-        java.io.File root = PRIMARY_VOLUME.getDirectory();
+        java.io.File root = primaryVolume().getDirectory();
         if (root == null) return 0L;
         java.io.File cache = new java.io.File(root, "cache");
         return du(cache);

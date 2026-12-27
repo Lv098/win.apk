@@ -103,6 +103,19 @@ public class MediaRouter {
         synchronized (sLock) { return sDefaultRoute; }
     }
 
+    /** @hide AOSP: the selected route of any type (MediaRouteButton). */
+    public RouteInfo getSelectedRoute() { return getSelectedRoute(0x800007); }
+
+    /** @hide AOSP: a route of these types exists; flag 1 is AVAILABILITY_FLAG_IGNORE_DEFAULT_ROUTE. */
+    public boolean isRouteAvailable(int types, int flags) {
+        synchronized (sLock) {
+            for (RouteInfo route : sRoutes) {
+                if (route.matchesTypes(types) && ((flags & 1) == 0 || !route.isDefault())) return true;
+            }
+        }
+        return false;
+    }
+
     public int getCategoryCount() {
         synchronized (sLock) { return sCategories.size(); }
     }
@@ -293,6 +306,10 @@ public class MediaRouter {
         /** Nullable in AOSP; a transient string like "Connecting...". */
         public CharSequence getStatus() { return mStatus; }
         public int getSupportedTypes() { return mSupportedTypes; }
+        /** @hide */
+        public boolean matchesTypes(int types) { return (mSupportedTypes & types) != 0; }
+        /** @hide */
+        public boolean isDefault() { return mIsDefault; }
         public int getDeviceType() { return mDeviceType; }
         public int getPlaybackType() { return mPlaybackType; }
         public int getPlaybackStream() { return mPlaybackStream; }

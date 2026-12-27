@@ -92,6 +92,9 @@ final class WifiNetworkRequests {
         e.request = WifiConnections.start(matcherOf(spec), timeoutMs, new WifiConnections.Listener() {
             @Override public void onConnected(WifiConnections.Target t) { available(e); }
             @Override public void onUnavailable() { unavailable(e); }
+            @Override public void onJoinFailed(int outcome) {
+                WifiManager.localOnlyConnectionFailed(spec, outcome);
+            }
             @Override public void onLost() { lost(e); }
         });
         if (e.released) WifiConnections.release(e.request);
@@ -154,9 +157,13 @@ final class WifiNetworkRequests {
 
     /** Fills the entry's capabilities and link properties; the interface's IPv4 address, or null. */
     private static InetAddress describe(Entry e, Network n) {
-        long caps = 0;
-        for (int c : LOCAL_CAPABILITIES) caps |= 1L << c;
-        e.caps = new NetworkCapabilities(caps, 1L << NetworkCapabilities.TRANSPORT_WIFI, e.specifier, wifiInfo());
+        NetworkCapabilities nc = new NetworkCapabilities();
+        nc.clearAll();
+        for (int c : LOCAL_CAPABILITIES) nc.addCapability(c);
+        nc.addTransportType(NetworkCapabilities.TRANSPORT_WIFI);
+        nc.setNetworkSpecifier(e.specifier);
+        nc.setTransportInfo(wifiInfo());
+        e.caps = nc;
         InetAddress local = null;
         List<LinkAddress> addresses = new ArrayList<>();
         List<InetAddress> dns = new ArrayList<>();
@@ -178,7 +185,7 @@ final class WifiNetworkRequests {
                 // no name for it: AOSP's own below
             }
         }
-        e.link = new LinkProperties(iface != null ? iface : "wlan0", addresses, dns, mtu);
+        e.link = MacApkHostNetwork.linkProperties(iface != null ? iface : "wlan0", addresses, dns, mtu);
         return local;
     }
 

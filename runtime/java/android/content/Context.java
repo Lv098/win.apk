@@ -298,6 +298,10 @@ public abstract class Context {
      *  full Context, so return false. */
     public boolean isRestricted() { return false; }
 
+    /** AOSP, hidden: whether files of this Context's resources (fonts) may be loaded into the process: its
+     *  own app's, always. */
+    public boolean canLoadUnsafeResources() { return true; }
+
     /** AOSP Context.isUiContext(): true for an Activity, a window context
      *  (createWindowContext) or a system/system-UI context; false for a
      *  display context or a non-UI context. ContextImpl.isUiContext()
@@ -2178,6 +2182,10 @@ public abstract class Context {
         return applicationForStarts().bindService(intent, conn, flags);
     }
     /** AOSP bindServiceAsUser: one user here, so bindService. */
+    public boolean bindServiceAsUser(Intent intent, ServiceConnection conn, BindServiceFlags flags,
+                                     android.os.UserHandle user) {
+        return bindServiceAsUser(intent, conn, (int) flags.getValue(), user);
+    }
     public boolean bindServiceAsUser(Intent intent, ServiceConnection conn, int flags,
                                      android.os.UserHandle user) {
         return applicationForStarts().bindService(intent, conn, flags);
@@ -2564,7 +2572,9 @@ public abstract class Context {
     }
     public java.io.File getExternalCacheDir() { return macapkExternalAppDir("data", "cache"); }
     public android.content.pm.ApplicationInfo getApplicationInfo() {
-        return new android.content.pm.ApplicationInfo();
+        android.content.pm.ApplicationInfo info = new android.content.pm.ApplicationInfo();
+        info.uid = android.os.Process.FIRST_APPLICATION_UID;  // an app's; AOSP's field starts at 0, root
+        return info;
     }
 
     // No-op resource resolvers; ContextWrapper-style helpers.

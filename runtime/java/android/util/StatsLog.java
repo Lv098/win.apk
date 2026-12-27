@@ -5,6 +5,10 @@ public final class StatsLog {
     public static boolean logStart(int id) { return false; }
     public static boolean logStop(int id) { return false; }
     public static boolean logEvent(int id) { return false; }
+    public static boolean logBinaryPushStateChanged(String trainName, long trainVersionCode, int options, int state,
+            long[] experimentIds) {
+        return false;
+    }
     public static void write(StatsEvent statsEvent) {}
     public static void writeRaw(byte[] buffer, int size) {}
 }

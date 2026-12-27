@@ -130,6 +130,20 @@ public final class MediaDrm implements AutoCloseable {
                                              android.os.Handler handler) { }
     public void setOnExpirationUpdateListener(OnExpirationUpdateListener listener,
                                               android.os.Handler handler) { }
+    public void setOnKeyStatusChangeListener(java.util.concurrent.Executor executor,
+                                             OnKeyStatusChangeListener listener) { }
+    public void setOnExpirationUpdateListener(java.util.concurrent.Executor executor,
+                                              OnExpirationUpdateListener listener) { }
+
+    /** AOSP: the two annotations of the constants below, which are API. */
+    @Deprecated
+    @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.SOURCE)
+    public @interface HdcpLevel {}
+
+    @Deprecated
+    @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.SOURCE)
+    public @interface SecurityLevel {}
+
     public void setOnSessionLostStateListener(OnSessionLostStateListener listener,
                                               android.os.Handler handler) { }
     public void setOnSessionLostStateListener(java.util.concurrent.Executor executor,

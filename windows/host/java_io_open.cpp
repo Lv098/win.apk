@@ -26,6 +26,10 @@
 #include <cstdio>
 #include <string>
 
+#include "winapk/guest_abi.h"
+#include "winapk/mini_bionic.h"
+#include "../src/bionic/bionic_internal.h"  // fd_object
+
 namespace {
 
 // java.io.RandomAccessFile's mode bits.
@@ -185,6 +189,180 @@ void JNICALL raf_open(JNIEnv* env, jobject self, jstring path, jint mode) {
     open_file(env, self, g_raf_fd, path, access, disposition, flags, false);
 }
 
+// A stream on a descriptor of the shim's that is no file: new FileInputStream(Os.pipe()[0]), a socket's.
+// Such a FileDescriptor has the number and no handle (NativeOs.wrap), and the JDK's streams on Windows know
+// only handles. These read and write by the number, as Android's do; every other stream's calls go to the
+// JDK's own functions, which they took the place of.
+jfieldID g_fd_fd = nullptr;
+jfieldID g_fis_closed = nullptr;
+jfieldID g_fos_closed = nullptr;
+
+struct JdkStreams {
+    jint(JNICALL* read)(JNIEnv*, jobject);
+    jint(JNICALL* read_bytes)(JNIEnv*, jobject, jbyteArray, jint, jint);
+    jint(JNICALL* available)(JNIEnv*, jobject);
+    jlong(JNICALL* length)(JNIEnv*, jobject);
+    jlong(JNICALL* position)(JNIEnv*, jobject);
+    jlong(JNICALL* skip)(JNIEnv*, jobject, jlong);
+    void(JNICALL* write)(JNIEnv*, jobject, jint, jboolean);
+    void(JNICALL* write_bytes)(JNIEnv*, jobject, jbyteArray, jint, jint, jboolean);
+} g_jdk;
+
+// The number of the stream's descriptor when it is such a one, else -1.
+int shim_fd(JNIEnv* env, jobject stream, jfieldID fd_field, jfieldID closed) {
+    jobject fdo = env->GetObjectField(stream, fd_field);
+    if (!fdo) return -1;
+    const bool handle = env->GetLongField(fdo, g_fd_handle) != -1;
+    const jint fd = handle ? -1 : env->GetIntField(fdo, g_fd_fd);
+    env->DeleteLocalRef(fdo);
+    return fd >= 0 && !env->GetBooleanField(stream, closed) && winapk::bionic::fd_object(fd) ? fd : -1;
+}
+
+template <typename F>
+F shim(const char* name) {
+    return reinterpret_cast<F>(winapk::mini_bionic_resolve(name));
+}
+
+// Android's text for a failed read or write, ErrnoException's, with the names of what a pipe or a socket
+// fails with: "write failed: EPIPE (Broken pipe)".
+void throw_errno(JNIEnv* env, const char* call) {
+    const int error = *winapk::bionic::guest_errno();
+    const char* name = error == 32    ? "EPIPE"
+                       : error == 11  ? "EAGAIN"
+                       : error == 9   ? "EBADF"
+                       : error == 22  ? "EINVAL"
+                       : error == 104 ? "ECONNRESET"
+                       : error == 107 ? "ENOTCONN"
+                                      : nullptr;
+    static const auto text = shim<const char*(WINAPK_GUEST_ABI*)(int)>("strerror");
+    jclass io = env->FindClass("java/io/IOException");
+    const std::string why = name ? std::string(name) + " (" + text(error) + ")" : text(error);
+    if (io) env->ThrowNew(io, (std::string(call) + " failed: " + why).c_str());
+}
+
+jint read_shim(JNIEnv* env, int fd, void* buf, size_t n) {
+    static const auto read = shim<int64_t(WINAPK_GUEST_ABI*)(int, void*, size_t)>("read");
+    int64_t r;
+    do {
+        r = read(fd, buf, n);
+    } while (r < 0 && *winapk::bionic::guest_errno() == 4);  // EINTR
+    if (r < 0) throw_errno(env, "read");
+    return static_cast<jint>(r);
+}
+void write_shim(JNIEnv* env, int fd, const char* buf, size_t n) {
+    static const auto write = shim<int64_t(WINAPK_GUEST_ABI*)(int, const void*, size_t)>("write");
+    while (n > 0) {
+        const int64_t r = write(fd, buf, n);
+        if (r < 0) {
+            if (*winapk::bionic::guest_errno() == 4) continue;  // EINTR
+            return throw_errno(env, "write");
+        }
+        buf += r;
+        n -= static_cast<size_t>(r);
+    }
+}
+
+jint JNICALL fis_read(JNIEnv* env, jobject self) {
+    const int fd = shim_fd(env, self, g_fis_fd, g_fis_closed);
+    if (fd < 0) return g_jdk.read(env, self);
+    unsigned char c = 0;
+    return read_shim(env, fd, &c, 1) == 1 ? c : -1;
+}
+jint JNICALL fis_read_bytes(JNIEnv* env, jobject self, jbyteArray bytes, jint off, jint len) {
+    const int fd = bytes && off >= 0 && len > 0 && len <= env->GetArrayLength(bytes) - off
+                       ? shim_fd(env, self, g_fis_fd, g_fis_closed)
+                       : -1;
+    if (fd < 0) return g_jdk.read_bytes(env, self, bytes, off, len);
+    std::string buf(static_cast<size_t>(std::min<jint>(len, 64 * 1024)), '\0');
+    const jint n = read_shim(env, fd, &buf[0], buf.size());
+    if (n <= 0) return -1;
+    env->SetByteArrayRegion(bytes, off, n, reinterpret_cast<const jbyte*>(buf.data()));
+    return n;
+}
+jint JNICALL fis_available(JNIEnv* env, jobject self) {
+    const int fd = shim_fd(env, self, g_fis_fd, g_fis_closed);
+    if (fd < 0) return g_jdk.available(env, self);
+    static const auto ioctl = shim<int(WINAPK_GUEST_ABI*)(int, int, void*)>("ioctl");
+    int n = 0;
+    return ioctl(fd, 0x541b, &n) == 0 ? n : 0;  // FIONREAD; an object without one has nothing to count
+}
+// Neither has a length or a position: 0 of 0, with which readAllBytes and transferTo read to the end.
+jlong JNICALL fis_length(JNIEnv* env, jobject self) {
+    return shim_fd(env, self, g_fis_fd, g_fis_closed) < 0 ? g_jdk.length(env, self) : 0;
+}
+jlong JNICALL fis_position(JNIEnv* env, jobject self) {
+    return shim_fd(env, self, g_fis_fd, g_fis_closed) < 0 ? g_jdk.position(env, self) : 0;
+}
+// Read and dropped: there is nothing to seek in.
+jlong JNICALL fis_skip(JNIEnv* env, jobject self, jlong count) {
+    const int fd = shim_fd(env, self, g_fis_fd, g_fis_closed);
+    if (fd < 0) return g_jdk.skip(env, self, count);
+    char buf[4096];
+    jlong done = 0;
+    while (done < count) {
+        const jint n = read_shim(env, fd, buf, static_cast<size_t>(std::min<jlong>(count - done, sizeof(buf))));
+        if (n <= 0) break;
+        done += n;
+    }
+    return done;
+}
+void JNICALL fos_write(JNIEnv* env, jobject self, jint byte, jboolean append) {
+    const int fd = shim_fd(env, self, g_fos_fd, g_fos_closed);
+    if (fd < 0) return g_jdk.write(env, self, byte, append);
+    const char c = static_cast<char>(byte);
+    write_shim(env, fd, &c, 1);
+}
+void JNICALL fos_write_bytes(JNIEnv* env, jobject self, jbyteArray bytes, jint off, jint len, jboolean append) {
+    const int fd = bytes && off >= 0 && len > 0 && len <= env->GetArrayLength(bytes) - off
+                       ? shim_fd(env, self, g_fos_fd, g_fos_closed)
+                       : -1;
+    if (fd < 0) return g_jdk.write_bytes(env, self, bytes, off, len, append);
+    std::string buf(static_cast<size_t>(len), '\0');
+    env->GetByteArrayRegion(bytes, off, len, reinterpret_cast<jbyte*>(&buf[0]));
+    write_shim(env, fd, buf.data(), buf.size());
+}
+
+template <typename F>
+bool jdk_function(F* f, const char* name) {
+    const HMODULE java = GetModuleHandleW(L"java.dll");
+    *f = java ? reinterpret_cast<F>(reinterpret_cast<void*>(GetProcAddress(java, name))) : nullptr;
+    return *f != nullptr;
+}
+
+bool bind_streams(JNIEnv* env) {
+    jclass fdc = env->FindClass("java/io/FileDescriptor");
+    jclass fis = env->FindClass("java/io/FileInputStream");
+    jclass fos = env->FindClass("java/io/FileOutputStream");
+    if (!fdc || !fis || !fos) return false;
+    if (!(g_fd_fd = env->GetFieldID(fdc, "fd", "I")) || !(g_fis_closed = env->GetFieldID(fis, "closed", "Z")) ||
+        !(g_fos_closed = env->GetFieldID(fos, "closed", "Z"))) {
+        return false;
+    }
+    if (!jdk_function(&g_jdk.read, "Java_java_io_FileInputStream_read0") ||
+        !jdk_function(&g_jdk.read_bytes, "Java_java_io_FileInputStream_readBytes") ||
+        !jdk_function(&g_jdk.available, "Java_java_io_FileInputStream_available0") ||
+        !jdk_function(&g_jdk.length, "Java_java_io_FileInputStream_length0") ||
+        !jdk_function(&g_jdk.position, "Java_java_io_FileInputStream_position0") ||
+        !jdk_function(&g_jdk.skip, "Java_java_io_FileInputStream_skip0") ||
+        !jdk_function(&g_jdk.write, "Java_java_io_FileOutputStream_write") ||
+        !jdk_function(&g_jdk.write_bytes, "Java_java_io_FileOutputStream_writeBytes")) {
+        return false;
+    }
+    const auto method = [](const char* name, const char* sig, auto* fn) {
+        return JNINativeMethod{const_cast<char*>(name), const_cast<char*>(sig), reinterpret_cast<void*>(fn)};
+    };
+    const JNINativeMethod in[] = {
+        method("read0", "()I", &fis_read),          method("readBytes", "([BII)I", &fis_read_bytes),
+        method("available0", "()I", &fis_available), method("length0", "()J", &fis_length),
+        method("position0", "()J", &fis_position),  method("skip0", "(J)J", &fis_skip),
+    };
+    const JNINativeMethod out[] = {
+        method("write", "(IZ)V", &fos_write),
+        method("writeBytes", "([BIIZ)V", &fos_write_bytes),
+    };
+    return env->RegisterNatives(fis, in, 6) == JNI_OK && env->RegisterNatives(fos, out, 2) == JNI_OK;
+}
+
 // java.io.WinNTFileSystem.winapkReplace(String from, String to), Win.apk's
 // java.base overlay: rename(2) onto an existing file. A POSIX-semantics rename
 // (Windows 10 1709 and later, NTFS) replaces the target even while another
@@ -285,6 +463,10 @@ bool java_io_open_init(JNIEnv* env) {
     if (!ok) {
         if (env->ExceptionCheck()) env->ExceptionClear();
         std::fprintf(stderr, "[win.apk] cannot bind java.io's file opens; open files cannot be renamed or deleted\n");
+    }
+    if (ok && !bind_streams(env)) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        std::fprintf(stderr, "[win.apk] cannot bind java.io's streams; none can read a pipe or a socket of Os's\n");
     }
     // The overlay's replacing rename, where the overlay is there (a plain JDK
     // has no such method, and its renameTo then never replaces).

@@ -90,12 +90,12 @@ public class RemoteControlClient {
      * MediaSession's class comment) -- as is everything else this class
      * publishes to.
      */
-    public android.media.session.MediaSession.Token getMediaSession() {
+    public android.media.session.MediaSession getMediaSession() {
         synchronized (this) {
             if (mSession == null) {
                 mSession = new android.media.session.MediaSession(null, "RemoteControlClient");
             }
-            return mSession.getSessionToken();
+            return mSession;
         }
     }
 
@@ -158,6 +158,11 @@ public class RemoteControlClient {
         @Override
         public Object clone() throws CloneNotSupportedException {
             throw new CloneNotSupportedException();
+        }
+
+        @Override public MetadataEditor putObject(int key, Object value) throws IllegalArgumentException {
+            super.putObject(key, value);
+            return this;
         }
 
         public MetadataEditor putBitmap(int key, Bitmap bitmap) throws IllegalArgumentException {

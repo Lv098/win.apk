@@ -274,6 +274,140 @@ the SDK (14, 3, 3, 5, 7).
   hidden members, own classes lack 26,403 of the 69,236 public and protected
   members AOSP's versions declare; reflection reaches those.
 
+### Done, 2026-12-25: classes that hold or format data
+
+The first of the drop-in and closure rows to become AOSP's (`aosp_app_take.sh`,
+`DATA_TAKE`): `org.json`, `ExifInterface`, `AudioFormat`, `MediaFormat`,
+`MediaDescription`, `MidiDeviceInfo`, `BluetoothClass`, `ScanRecord`,
+`MacAddress`, `JobWorkItem`, `BidiFormatter` and `ErrnoException`: 372 SDK
+members Win.apk's lacked. Some of what was wrong showed only in the exchange:
+
+- `JobWorkItem.getExtras()` returned a `Bundle`, not a `PersistableBundle`, so
+  no app's call to it linked; `MacAddress` had no `CREATOR`.
+- `ExifInterface.saveAttributes()` saved nothing.
+- `org.json` run beside AOSP's over 1,288 results: a null name was taken, the
+  error texts differed, `names()` of an empty object was an empty array.
+- `ErrnoException`'s message had no error name: `open failed: ENOENT (No such
+  file or directory)` on a phone.
+
+libcore's `Os` came with that message (`Libcore.os.strerror`): `Libcore`, `Os`,
+`ForwardingOs` and `BlockGuardOs` are taken whole, over Win.apk's `Linux`. The
+closures of `aosp-graphics.jar` and `aosp-resources.jar` each take a part, and
+which part depends on what the framework lacks, so the first build without
+Win.apk's `ErrnoException` had a `Libcore` with no `BlockGuardOs`. In
+`aosp-app.jar` its calls to `BlockGuard`'s VM policy, which Win.apk's has not
+got, are inert, so `Libcore.os.open` opens a file; before, it did not link.
+
+`OsConstants` stays Win.apk's file and has every constant of AOSP's now, 400
+more, computed from Bionic's headers (`SIGRTMIN` and `SIGRTMAX`, calls there, by hand). A device sets them at run time, so an
+app reads the field, and each missing one was a `NoSuchFieldError`; the 138 it
+had were right.
+
+`Os` stays Win.apk's file too, and has every public call of AOSP's now (89 were
+missing, each a `NoSuchMethodError`, and `ENOSYS` from `Libcore.os`).
+`com.macapk.loader.OsCalls` does what libcore's natives do, on the shim's own
+functions: the same exception names, retries and buffer positions. The types
+they take are AOSP's. The shim refuses what it cannot do as it refuses native
+code: extended attributes `ENOTSUP`, a terminal's calls `ENOTTY`, another
+user's id through `seteuid` or `setreuid` and `capset` `EPERM`. How it differs
+from a phone: `setuid`, `setgid` and `setpgid` succeed and change nothing,
+`umask` is always 022, a pipe cannot be sent to another process, and a
+`FileChannel` of a stream on a socket or a pipe does not read it (the stream
+does). The test found two wrong errnos in the shim: a receive that `SO_RCVTIMEO`
+ended was `ETIMEDOUT` (`EAGAIN` on Linux), and a socket call on descriptor -1
+`ENOTSOCK` (`EBADF`).
+
+`AutomaticZenRule` was tried and left: Win.apk's has Android 15's members, which
+AOSP 14's lacks. The same holds for any class to come: compare what Win.apk's
+has over AOSP 14's before deleting it.
+
+### Done, 2026-12-26: network and Wi-Fi records, the providers' contracts
+
+37 more classes, 328 SDK members: `CalendarContract`, `ContactsContract` and
+`CallLog`; `LinkProperties`, `LinkAddress`, `RouteInfo`, `IpPrefix`,
+`StaticIpConfiguration`, `DhcpInfo`; Wi-Fi's `ScanResult`, `WifiInfo`,
+`WifiConfiguration`, `WifiEnterpriseConfig` and the small ones around them; LE
+advertising and scanning settings, filters and results; the playback metrics
+events. What was wrong and showed in the exchange:
+
+- `PlaybackErrorEvent` had its own numbering: `ERROR_DECODER_INIT_FAILED` was
+  10 and is 13, and 10 of its constants had another value or name.
+- `new LinkProperties()` answered for the host's network. It is empty, as on a
+  phone; `ConnectivityManager` fills the one it hands out
+  (`MacApkHostNetwork.linkProperties`), and it goes in a Parcel now.
+- `ScanResult.getSecurityTypes()` reads the types from the capabilities.
+
+How it differs from a phone still: a `LinkProperties` lists no routes, and
+`WifiInfo` no security type, which the host does not report. Hidden paths that
+do not link: `CallLog.Calls.addCall` (the user manager's list of users) and a
+managed profile's quick contact. Android 16's
+`ContactsContract.RawContacts.DefaultAccount` and Android 15's `ScanResult.isTwtResponder` and
+`is80211azNtbResponder` are not in AOSP 14's classes; an app is presented
+Android 14 (#496), so it does not look for them.
+
+### Done, 2026-12-26: the SDK's missing classes, network, job and channel records
+
+Counted this time from the SDK's side: every public class, method and
+non-constant field of API 34's `android.jar` that the staged jars lack (a
+missing constant matters only to reflection, compilers copy its value). It was
+1,204 (448 classes, 739 methods, 17 fields), and is 912 (307, 589 and 16) with
+`Os`'s calls above; 276 of what is left are a `toString`, `equals`, `hashCode`
+or `finalize` that a class does not declare itself.
+
+- **Classes Win.apk had none of**, a `NoClassDefFoundError` in an app
+  (`SDK_TAKE`): TV inputs, `BlobStoreManager`, `PeopleManager`, `MediaSession2`,
+  Passpoint and `SoftApConfiguration`, LE audio, MTP, `DeviceAdminInfo`,
+  `CloudMediaProvider`, `Notification.WearableExtender` and `CarExtender`... No
+  service of theirs runs, so their managers are not handed out, as on a phone
+  without the feature.
+- **45 more own classes deleted**: `NetworkCapabilities`, `NetworkRequest`,
+  `NetworkInfo`, `NsdServiceInfo`, `JobInfo`, `NotificationChannel`,
+  `Location`, `MediaMetadata`, `android.sax`, the companion device's filters
+  and others. What was wrong: `new NetworkCapabilities()` answered for the
+  host's network (empty now; `ConnectivityManager` fills the one it hands out),
+  an Ethernet network's `NetworkInfo` was named `MOBILE`, and an action's
+  builder ignored the extender it was given.
+
+Still absent: health connect's, the ad services', IKE, EAP and VCN, IMS, MBMS
+and the SDK sandbox's (about 1.7 MB of classes for services a PC has none of),
+and `android.net.sip` and `android.net.rtp`, which android-all 14 lacks too.
+`registerNetworkCallback` and `requestNetwork` look at what the request asks for
+now that AOSP's `NetworkRequest` can say it (`ConnectivityManager.satisfies`):
+any request was answered with the host's one network, so an app that asked for
+mobile data to identify its subscriber went ahead on a PC with none. One
+difference from a phone is kept: a wired connection answers a request for Wi-Fi
+too, or an app that asks for Wi-Fi only would be offline on a PC on a cable.
+
+### Done, 2026-12-26: text spans, 85 more classes, and the managers' own calls
+
+The public members of SDK 34 that did not resolve went from 912 to 637. About
+85 more classes that only hold data are AOSP's (`DATA_TAKE`): the text spans
+and `SpannableStringBuilder`, the credential and autofill requests,
+`PackageInfo`, `PlaybackState`, `Person`, `ZenPolicy` and others. The managers
+stay Win.apk's own and got the calls they lacked. What was wrong, not only
+missing:
+
+- A Wi-Fi lock or multicast lock was never held, whatever the app did.
+- Styled text lost most of its spans crossing a Parcel (a notification's text,
+  a saved state).
+- `IpSecManager` accepted a transform and left the socket unprotected in
+  silence; it throws now.
+- A manifest's `<property>` was never found; the 92 test apps have at least 21.
+- `queryIntentActivityOptions` was always empty.
+- `DnsResolver` looked names up on the app's own executor.
+- An app's `StrictMode` listener did not link: the `Violation` was not AOSP's.
+- An offset given to `glVertexAttribIPointer`, `glDrawElementsInstanced`,
+  `glBindBufferRange` and ten more went to GL as 32 bits where it takes 64.
+  Those past the fourth argument lie on the stack on Windows, their upper half
+  undefined.
+
+`aosp-resources.jar`, `aosp-graphics.jar` and `aosp-views.jar` leave out of
+their closures what `aosp-app.jar` takes, so no class is in two of them.
+
+What is left is whole features with no counterpart here, and `finalize` and
+`toString`: Health Connect (about 150 classes), IKE and EAP, SIP and RTP, VCN,
+IMS and MBMS, AdServices and the SDK sandbox, `android.net.http` (Cronet).
+
 ## 6. AOSP's manifest parser in place of `Manifest.java`: feasibility
 
 `runtime/java/com/macapk/loader/Manifest.java` (2,813 lines, a DOM reader with
@@ -424,6 +558,15 @@ for `enabled`: it does not.
    needs a newer Android than is presented, it is one split) are Win.apk's own
    reading as before; a phone does not install such a file.
 
+   `windows/test/manifest/` compares them over the 92 apps, every public field
+   of the application's record (`APPINFO-DIFF`) and of each component's
+   (`COMPONENT-DIFF`), with what Win.apk's reading alone gives. What used the
+   old records went with them: `Boot` installs the app's providers from these;
+   `Tasks.finishAffinity` takes an affinity declared empty as none, as
+   `ActivityRecord` does, where the package stood in for it;
+   `startForeground` with no type is the manifest's type (81 services declare
+   one), where `Service.getForegroundServiceType` answered -1.
+
    Found on the way: AOSP's parser refuses the platform's own file, whose
    `minSdkVersion` is 34, in a process that presents a lower API level.
    Win.apk presented each app its own then (`PresentedSdk`: the app's targetSdk
@@ -483,7 +626,24 @@ direct buffer's array (`buffer.array()` on a direct buffer throws here), the
 tells the two exceptions apart. The first two are the converter's and the
 core library's known limits; neither is a small fix.
 
-The 592 tests left out need ART's test library (`libarttest`), smali
+**The smali tests, added 2026-12-25.** 107 more tests are written in smali,
+DEX instructions no Java compiler gives: irreducible loops, registers whose
+type depends on the way taken, constants that are zero and null at once, dead
+and odd catch blocks. They are the harder half for a converter. `run.sh`
+assembles them with Google's smali and merges them with `d8`, as ART's build
+does: **97 of 107 pass (90.7%)**, so 486 of 518 together. The 10 that differ:
+
+| Why | Tests |
+|---|---|
+| Code that is wrong on purpose, which ART's verifier refuses with a `VerifyError`; the runtime runs an app's code unverified, so it loads (`142` also reads the class loader's `pathList`) | `135-MirandaDispatch`, `142-classloader2`, `506-verify-aput`, `518-null-array-get`, `600-verifier-fails` |
+| `invoke-super` naming a class that is no superclass: `NoSuchMethodError` on ART, run here | `594-invoke-super` |
+| A broken or missing class that ART only meets when the code using it runs, and HotSpot when the class near it is loaded or reflected on | `595-error-class`, `675-checker-unverified-method`, `803-no-super` |
+| ART's method tracing | `802-deoptimization` |
+
+None is a wrong translation of valid code, and no compiler gives the code of
+the first two rows.
+
+The 485 tests left out need ART's test library (`libarttest`), a second DEX
 or a build script; `139-register-natives`-style JNI tests belong with #389.
 
 ## 8. Bionic's own tests through the shim

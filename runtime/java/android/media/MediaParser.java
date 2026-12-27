@@ -56,7 +56,19 @@ public final class MediaParser {
     public void release() { }
 
     // ---- interfaces / value types apps reference -----------------------------
-    public interface OutputConsumer { }
+    /** AOSP: the parsers for a format; none here. */
+    public static java.util.List<String> getParserNames(MediaFormat mediaFormat) {
+        return java.util.Collections.emptyList();
+    }
+
+    public interface OutputConsumer {
+        void onSeekMapFound(SeekMap seekMap);
+        void onTrackCountFound(int numberOfTracks);
+        void onTrackDataFound(int trackIndex, TrackData trackData);
+        void onSampleDataFound(int trackIndex, InputReader inputReader) throws java.io.IOException;
+        void onSampleCompleted(int trackIndex, long timeMicros, int flags, int size, int offset,
+                MediaCodec.CryptoInfo cryptoInfo);
+    }
 
     public interface InputReader {
         int read(byte[] buffer, int offset, int readLength) throws java.io.IOException;

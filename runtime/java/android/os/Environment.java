@@ -161,6 +161,19 @@ public class Environment {
     public static String getDataDirectoryPath() {
         return getDataDirectory().getAbsolutePath();
     }
+    // AOSP's hidden directories that ApplicationInfo and PackageInfoUtils name. An app's data
+    // directories by their Android names, /data/user/<user>/<package> and /data/user_de/..., as
+    // ApplicationInfo.dataDir reports them: the host maps the name to the directory (WinApkPaths,
+    // the shim's paths.cpp).
+    public static File getDataSystemDirectory() {
+        return new File(getDataDirectory(), "system");
+    }
+    public static File getDataUserCePackageDirectory(String volumeUuid, int userId, String packageName) {
+        return new File("/data/user/" + userId + "/" + packageName);
+    }
+    public static File getDataUserDePackageDirectory(String volumeUuid, int userId, String packageName) {
+        return new File("/data/user_de/" + userId + "/" + packageName);
+    }
     public static File getRootDirectory() {
         File f = new File(resolveAndroidRoot(), "system");
         f.mkdirs();
@@ -327,5 +340,16 @@ public class Environment {
         try { a = context.getSystemService(android.app.AppOpsManager.class); }
         catch (Throwable ignored) {}
         return a != null ? a : new android.app.AppOpsManager(context);
+    }
+
+    /** AOSP, hidden: one of the public folders by name. */
+    public static final String[] STANDARD_DIRECTORIES = {
+        DIRECTORY_MUSIC, DIRECTORY_PODCASTS, DIRECTORY_RINGTONES, DIRECTORY_ALARMS, DIRECTORY_NOTIFICATIONS,
+        DIRECTORY_PICTURES, DIRECTORY_MOVIES, DIRECTORY_DOWNLOADS, DIRECTORY_DCIM, DIRECTORY_DOCUMENTS,
+        DIRECTORY_AUDIOBOOKS, DIRECTORY_RECORDINGS,
+    };
+
+    public static boolean isStandardDirectory(String dir) {
+        return java.util.Arrays.asList(STANDARD_DIRECTORIES).contains(dir);
     }
 }

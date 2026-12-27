@@ -34,4 +34,6 @@ public abstract class BluetoothGattCallback {
     public void onMtuChanged(BluetoothGatt gatt, int mtu, int status) {}
     public void onPhyUpdate(BluetoothGatt gatt, int txPhy, int rxPhy, int status) {}
     public void onPhyRead(BluetoothGatt gatt, int txPhy, int rxPhy, int status) {}
+    /** AOSP (API 31): the device's services changed; the app discovers them again. */
+    public void onServiceChanged(BluetoothGatt gatt) {}
 }

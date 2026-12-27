@@ -455,4 +455,13 @@ public final class InputDevice implements android.os.Parcelable {
         if (mViewBehavior == null) mViewBehavior = new ViewBehavior();
         return mViewBehavior;
     }
+
+    /** AOSP (API 31): the device's own battery; none is reported, as for a device without one. */
+    public android.hardware.BatteryState getBatteryState() {
+        return new android.hardware.BatteryState() {
+            @Override public boolean isPresent() { return false; }
+            @Override public int getStatus() { return STATUS_UNKNOWN; }
+            @Override public float getCapacity() { return Float.NaN; }
+        };
+    }
 }

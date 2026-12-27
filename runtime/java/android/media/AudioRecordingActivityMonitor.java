@@ -64,7 +64,8 @@ final class AudioRecordingActivityMonitor {
         if (recorder == null) return;
         synchronized (sLock) {
             if (indexOfLocked(recorder) >= 0) return;
-            sClients.add(new Client(recorder, new AudioRecordingConfiguration(source, format)));
+            sClients.add(new Client(recorder, new AudioRecordingConfiguration(
+                    android.os.Process.myUid(), 0, source, format, format, 0, "")));
         }
         // No dispatch: nothing became active, so the active set did not change.
     }

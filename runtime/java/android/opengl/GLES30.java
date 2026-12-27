@@ -388,6 +388,7 @@ public class GLES30 extends GLES20 {
     public static native String glGetTransformFeedbackVarying(int a0, int a1, int[] a2, int a3, int[] a4, int a5);
     public static native String glGetTransformFeedbackVarying(int a0, int a1, IntBuffer a2, IntBuffer a3);
     public static native void glVertexAttribIPointer(int a0, int a1, int a2, int a3, int a4);
+    public static native void glVertexAttribIPointer(int a0, int a1, int a2, int a3, Buffer a4);
     public static native void glGetVertexAttribIiv(int a0, int a1, int[] a2, int a3);
     public static native void glGetVertexAttribIiv(int a0, int a1, IntBuffer a2);
     public static native void glGetVertexAttribIuiv(int a0, int a1, int[] a2, int a3);

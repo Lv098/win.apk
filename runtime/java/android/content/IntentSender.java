@@ -199,6 +199,6 @@ public class IntentSender implements Parcelable {
     public static class SendIntentException extends android.util.AndroidException {
         public SendIntentException() { super(); }
         public SendIntentException(String msg) { super(msg); }
-        public SendIntentException(Throwable cause) { super(cause); }
+        public SendIntentException(Exception cause) { super(cause); }
     }
 }

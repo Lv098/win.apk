@@ -153,6 +153,7 @@ public final class WifiConnectTest {
         requestPatternAndTimeout();
         requestDrops();
         legacyApp();
+        locks();
         suggestions();
         System.out.println(failures == 0 ? "ALL PASSED" : "FAILED: " + failures);
         System.exit(failures == 0 ? 0 : 1);
@@ -267,12 +268,20 @@ public final class WifiConnectTest {
         }
         check("the request is gone: a new one may be made", reusable, null);
 
+        WifiManager wm = new WifiManager();
+        java.util.concurrent.BlockingQueue<String> why = new java.util.concurrent.LinkedBlockingQueue<>();
+        WifiManager.LocalOnlyConnectionFailureListener failure = (spec, reason) -> why.add(spec + " " + reason);
+        wm.addLocalOnlyConnectionFailureListener(Runnable::run, failure);
+
         reset();
         host.answer = HostWifiConnection.FAILED;
         Recorder f = new Recorder();
         cm.requestNetwork(requestFor(new WifiNetworkSpecifier.Builder().setSsid("OBD").setWpa2Passphrase("wrongpass")
                 .build()), f);
         check("a failed join: onUnavailable", await(f.unavailable) && !f.events.contains("available"), f.events);
+        String told = why.poll(3, java.util.concurrent.TimeUnit.SECONDS);
+        check("the failure listener is told, for the join only", told != null && told.contains("OBD")
+                && told.endsWith(" " + WifiManager.STATUS_LOCAL_ONLY_CONNECTION_FAILURE_UNKNOWN) && why.isEmpty(), told);
         check("no restore asked (the host went back itself)", host.count("restore") == 0, host.calls);
 
         reset();
@@ -281,6 +290,10 @@ public final class WifiConnectTest {
         cm.requestNetwork(requestFor(new WifiNetworkSpecifier.Builder().setSsid("Cam").build()), a);
         check("joined without an address: onUnavailable, never onAvailable (Android's provisioning)",
                 await(a.unavailable) && !a.events.contains("available"), a.events);
+        told = why.poll(3, java.util.concurrent.TimeUnit.SECONDS);
+        check("the reason: no address", told != null && told.endsWith(" "
+                + WifiManager.STATUS_LOCAL_ONLY_CONNECTION_FAILURE_IP_PROVISIONING), told);
+        wm.removeLocalOnlyConnectionFailureListener(failure);
 
         reset();
         host.answer = HostWifiConnection.TIMED_OUT;
@@ -416,6 +429,32 @@ public final class WifiConnectTest {
                 && !wm.disableNetwork(0) && !wm.removeNetwork(0) && !wm.disconnect() && !wm.reconnect(), null);
         check("no configured networks", wm.getConfiguredNetworks().isEmpty(), null);
         WifiManager.sTargetSdk = () -> 0;
+    }
+
+    static void locks() {
+        System.out.println("locks");
+        WifiManager wm = new WifiManager();
+        WifiManager.MulticastLock m = wm.createMulticastLock("cast");
+        check("not held at first", !m.isHeld(), m);
+        m.acquire();
+        m.acquire();
+        m.release();
+        check("counted: held after two and one", m.isHeld() && m.toString().contains("held; refcounted: refcount = 1"), m);
+        m.release();
+        check("free after the last", !m.isHeld(), m);
+        String thrown = null;
+        try {
+            m.release();
+        } catch (RuntimeException e) {
+            thrown = e.getMessage();
+        }
+        check("one release too many throws", "MulticastLock under-locked cast".equals(thrown), thrown);
+        WifiManager.WifiLock w = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "call");
+        w.setReferenceCounted(false);
+        w.acquire();
+        w.acquire();
+        w.release();
+        check("not counted: one release frees it", !w.isHeld(), w);
     }
 
     static void suggestions() throws Exception {

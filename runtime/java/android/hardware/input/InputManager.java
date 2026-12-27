@@ -497,4 +497,19 @@ public final class InputManager {
     public interface KeyboardBacklightListener {
         void onKeyboardBacklightChanged(int deviceId, KeyboardBacklightState state, boolean isTriggeredByKeyPress);
     }
+
+    /** AOSP (API 34): the stylus protocol of a display; null, as for one that has none. */
+    public android.hardware.input.HostUsiVersion getHostUsiVersion(android.view.Display display) {
+        java.util.Objects.requireNonNull(display);
+        return null;
+    }
+
+    /** AOSP: how opaque a window over the app's may be and touches still pass: 0.8 unless the user set it. */
+    public float getMaximumObscuringOpacityForTouch() { return 0.8f; }
+
+    /** AOSP: the device's setting, off by default. */
+    public boolean isStylusPointerIconEnabled() { return false; }
+
+    /** AOSP: null for an event the system did not sign, and none here is signed. */
+    public android.view.VerifiedInputEvent verifyInputEvent(android.view.InputEvent event) { return null; }
 }

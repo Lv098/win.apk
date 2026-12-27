@@ -21,6 +21,17 @@ public final class NativeOs {
     public static native int  read(int fd, byte[] buf, int off, int count);   // bytes read (0=EOF), else -errno
     public static native int  write(int fd, byte[] buf, int off, int count);  // bytes written, else -errno
 
+    // Any function of the shim's libc by name, for android.system.Os's calls (OsCalls, which lays out the
+    // structures they take): integers and addresses in, an int, a 64-bit number or an address out, or -errno.
+    // -ENOSYS for a name the shim has not got.
+    public static native int  callInt(String function, long a, long b, long c, long d, long e, long f, long g);
+    public static native long callLong(String function, long a, long b, long c, long d, long e, long f);
+    public static native long callPointer(String function, long a, long b);   // -errno for NULL (0: no error)
+    public static native long symbol(String name);                            // the address of a variable, or 0
+    public static native long addressOf(java.nio.ByteBuffer direct);          // of its element 0
+    public static native java.nio.ByteBuffer memoryAt(long address, int size);
+    public static native String stringAt(long address);                       // a UTF-8 C string; null for NULL
+
     /** Decompress an .xz / LZMA stream with macOS's own Compression framework;
      *  null if the input is not a decodable stream. Java SE ships no XZ decoder,
      *  and a Meta app packs its compiled layouts into one xz blob it addresses by
@@ -50,7 +61,9 @@ public final class NativeOs {
     // descriptor numbers. These convert by duplicating the handle, so each side
     // owns and closes its own copy (sharing the file position, like dup(2)).
     public static native int  fdForHandle(long handle);                 // new fd, else -errno
-    public static native long handleForFd(int fd);                      // new HANDLE, else -1
+    // new HANDLE, else -1; -1 too for a socket or a pipe, which the shim keeps with no handle behind the
+    // number. A FileInputStream or FileOutputStream on one goes by the number (host/java_io_open.cpp).
+    public static native long handleForFd(int fd);
     public static native void closeHandle(long handle);
 
     /** Closes `d`'s HANDLE, if it has one, and marks it closed. */
@@ -80,7 +93,8 @@ public final class NativeOs {
 
     /** The raw fd native code can use for `d`, or -1. A handle-only descriptor
      *  gets a descriptor number once; it is cached in `d`'s `fd` field, which
-     *  the JDK on Windows does not use for I/O. */
+     *  the JDK on Windows does not use for I/O, and closed when the stream `d`
+     *  belongs to is: a number left open keeps Windows from deleting the file. */
     public static int fdOf(java.io.FileDescriptor d) {
         if (d == null || FD_INT == null) return -1;
         try {
@@ -92,6 +106,12 @@ public final class NativeOs {
                 n = fdForHandle(h);
                 if (n < 0) return -1;
                 FD_INT.setInt(d, n);
+                if (FD_ATTACH != null) {
+                    final int made = n;
+                    synchronized (MADE) { MADE.put(d, made); }
+                    // What FileInputStream(FileDescriptor) does: the first stream closed closes them all.
+                    FD_ATTACH.invoke(d, (java.io.Closeable) () -> closeMade(d, made));
+                }
                 return n;
             }
         } catch (Throwable t) {
@@ -99,14 +119,51 @@ public final class NativeOs {
         }
     }
 
+    /** The numbers fdOf made that go with their FileDescriptor. */
+    private static final java.util.Map<java.io.FileDescriptor, Integer> MADE = new java.util.WeakHashMap<>();
+    private static final java.lang.reflect.Method FD_ATTACH = attachMethod();
+    private static java.lang.reflect.Method attachMethod() {
+        try {
+            java.lang.reflect.Method m = java.io.FileDescriptor.class.getDeclaredMethod("attach",
+                    java.io.Closeable.class);
+            m.setAccessible(true);
+            return m;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static void closeMade(java.io.FileDescriptor d, int n) {
+        synchronized (d) {
+            Integer made;
+            synchronized (MADE) { made = MADE.remove(d); }
+            try {
+                // Os.close already closed it, or detachFd gave it away.
+                if (made == null || made != n || FD_INT.getInt(d) != n) return;
+                FD_INT.setInt(d, -1);
+                close(n);
+            } catch (IllegalAccessException e) {}
+        }
+    }
+
+    /** `d`'s number has a new owner (ParcelFileDescriptor.detachFd): closing `d` leaves it open. */
+    public static void disownFd(java.io.FileDescriptor d) {
+        synchronized (MADE) { MADE.remove(d); }
+    }
+
     /** A java.io.FileDescriptor for a raw fd, usable by both sides: the number
      *  for native code and a handle of its own for Java's streams. */
     public static java.io.FileDescriptor wrap(int fd) {
         java.io.FileDescriptor d = new java.io.FileDescriptor();
+        setFd(d, fd);
+        return d;
+    }
+
+    /** Makes `d` name `fd`, as wrap's result does (socketpair fills the caller's descriptors). */
+    static void setFd(java.io.FileDescriptor d, int fd) {
         try {
             if (FD_INT != null) FD_INT.setInt(d, fd);
             if (FD_HANDLE != null && fd >= 0) FD_HANDLE.setLong(d, handleForFd(fd));
         } catch (Throwable t) {}
-        return d;
     }
 }

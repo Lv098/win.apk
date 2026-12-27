@@ -218,7 +218,7 @@ public final class MacApkPackageManager extends PackageManager {
             hi.packageName = MACAPK_HOST_PACKAGE;
             hi.versionName = "1.0";
             hi.versionCode = 1;
-            hi.longVersionCode = 1;
+            hi.setLongVersionCode(1);
             hi.signatures = new android.content.pm.Signature[] {
                 new android.content.pm.Signature(new byte[0])
             };
@@ -228,6 +228,7 @@ public final class MacApkPackageManager extends PackageManager {
             hi.signingInfo = new android.content.pm.SigningInfo(hi.signatures);
             android.content.pm.ApplicationInfo hai =
                 new android.content.pm.ApplicationInfo();
+            hai.uid = AppUids.SINGLE;
             hai.packageName = MACAPK_HOST_PACKAGE;
             hai.enabled = true;
             hi.applicationInfo = hai;
@@ -297,7 +298,7 @@ public final class MacApkPackageManager extends PackageManager {
         info.packageName  = this.packageName;
         info.versionName  = this.versionName;
         info.versionCode  = this.versionCode;
-        info.longVersionCode = this.versionCode;
+        info.setLongVersionCode(this.versionCode);
         info.applicationInfo = makeAppInfo(flags);
         // v1.0.1586: the installed splits, PackageInfo's half. AOSP
         // PackageInfoWithoutStateUtils.java:206,209-210 (android11-release):
@@ -1336,7 +1337,7 @@ public final class MacApkPackageManager extends PackageManager {
             info.packageName     = row.pkg;
             info.versionName     = row.versionName;
             info.versionCode     = (int) row.versionCode;
-            info.longVersionCode = row.versionCode;
+            info.setLongVersionCode(row.versionCode);
             ApplicationInfo ai = new ApplicationInfo();
             ai.uid = AppUids.SINGLE;
             ai.packageName = row.pkg;
@@ -1376,7 +1377,7 @@ public final class MacApkPackageManager extends PackageManager {
         // better answer -- so only overlay a REAL recorded code.
         if (row.versionCode > 0) {
             info.versionCode     = (int) row.versionCode;
-            info.longVersionCode = row.versionCode;
+            info.setLongVersionCode(row.versionCode);
         }
         if (row.versionName != null && !row.versionName.isEmpty()
                 && (info.versionName == null || info.versionName.isEmpty())) {
@@ -2764,6 +2765,7 @@ public final class MacApkPackageManager extends PackageManager {
         ai.exported = true;
         ai.enabled = true;
         android.content.pm.ApplicationInfo app = new android.content.pm.ApplicationInfo();
+        app.uid = AppUids.SINGLE;
         app.packageName = DOCUMENTSUI_PACKAGE;
         ai.applicationInfo = app;
         ri.activityInfo = ai;
@@ -2779,6 +2781,7 @@ public final class MacApkPackageManager extends PackageManager {
         ai.exported = true;
         ai.enabled = true;
         android.content.pm.ApplicationInfo app = new android.content.pm.ApplicationInfo();
+        app.uid = AppUids.SINGLE;
         app.packageName = MACAPK_HOST_PACKAGE;
         ai.applicationInfo = app;
         ri.activityInfo = ai;
@@ -2825,6 +2828,7 @@ public final class MacApkPackageManager extends PackageManager {
         ai.exported = true;
         ai.enabled = true;
         android.content.pm.ApplicationInfo app = new android.content.pm.ApplicationInfo();
+        app.uid = AppUids.SINGLE;
         app.packageName = MACAPK_INSTALLER_PACKAGE;
         ai.applicationInfo = app;
         ri.activityInfo = ai;
@@ -4492,6 +4496,43 @@ public final class MacApkPackageManager extends PackageManager {
         return new android.content.pm.InstallSourceInfo(installer, null, null, installer);
     }
 
+    @Override public Property getProperty(String propertyName, String packageName) throws NameNotFoundException {
+        java.util.Objects.requireNonNull(packageName);
+        return property(propertyName, packageName, null);
+    }
+
+    @Override public Property getProperty(String propertyName, ComponentName component)
+            throws NameNotFoundException {
+        java.util.Objects.requireNonNull(component);
+        return property(propertyName, component.getPackageName(), component.getClassName());
+    }
+
+    private Property property(String name, String packageName, String className) throws NameNotFoundException {
+        java.util.Objects.requireNonNull(name);
+        Property p = null;
+        if (packageName.equals(this.packageName)) {
+            final Manifest m = manifest();
+            p = m == null ? null : m.property(name, className);
+        } else {
+            final MacApkPackageManager peer = SystemClient.pmFor(packageName);
+            if (peer != null && peer != this) return peer.property(name, packageName, className);
+        }
+        if (p == null) throw new NameNotFoundException();
+        return p;
+    }
+
+    private List<Property> properties(String name, int kind) {
+        java.util.Objects.requireNonNull(name);
+        final Manifest m = manifest();
+        return m == null ? new java.util.ArrayList<>() : m.properties(name, kind);
+    }
+
+    @Override public List<Property> queryApplicationProperty(String name) { return properties(name, TYPE_APPLICATION); }
+    @Override public List<Property> queryActivityProperty(String name) { return properties(name, TYPE_ACTIVITY); }
+    @Override public List<Property> queryProviderProperty(String name) { return properties(name, TYPE_PROVIDER); }
+    @Override public List<Property> queryReceiverProperty(String name) { return properties(name, TYPE_RECEIVER); }
+    @Override public List<Property> queryServiceProperty(String name) { return properties(name, TYPE_SERVICE); }
+
     @Override public ServiceInfo getServiceInfo(ComponentName component, int flags)
             throws NameNotFoundException {
         // AOSP: throw NameNotFoundException if the component's class is
@@ -5672,11 +5713,12 @@ public final class MacApkPackageManager extends PackageManager {
             pi.packageName = PLATFORM_PACKAGE;
             pi.versionName = android.os.Build.VERSION.RELEASE;
             pi.versionCode = sdk;
-            pi.longVersionCode = sdk;
+            pi.setLongVersionCode(sdk);
             pi.sharedUserId = "android.uid.system";
             pi.firstInstallTime = pi.lastUpdateTime = macapkInstallTimeMs();
 
             android.content.pm.ApplicationInfo ai = new android.content.pm.ApplicationInfo();
+            ai.uid = AppUids.SINGLE;
             ai.packageName = PLATFORM_PACKAGE;
             ai.processName = "system";
             ai.uid = android.os.Process.SYSTEM_UID;
@@ -5799,10 +5841,11 @@ public final class MacApkPackageManager extends PackageManager {
             // and a value too low makes clients demand an update they cannot get.
             pi.versionName = "30.6.18";
             pi.versionCode = 83061810;
-            pi.longVersionCode = 83061810L;
+            pi.setLongVersionCode(83061810L);
             pi.firstInstallTime = pi.lastUpdateTime = macapkInstallTimeMs();
 
             android.content.pm.ApplicationInfo ai = new android.content.pm.ApplicationInfo();
+            ai.uid = AppUids.SINGLE;
             ai.packageName = VENDING_PACKAGE;
             ai.enabled = true;
             // FLAG_SYSTEM | FLAG_UPDATED_SYSTEM_APP: on a device the store is a
@@ -6067,6 +6110,7 @@ public final class MacApkPackageManager extends PackageManager {
         si.exported = true;
         si.enabled = true;
         android.content.pm.ApplicationInfo app = new android.content.pm.ApplicationInfo();
+        app.uid = AppUids.SINGLE;
         app.packageName = MACAPK_HOST_PACKAGE;
         app.enabled = true;
         si.applicationInfo = app;
@@ -6097,6 +6141,7 @@ public final class MacApkPackageManager extends PackageManager {
         si.exported = true;
         si.enabled = true;
         android.content.pm.ApplicationInfo app = new android.content.pm.ApplicationInfo();
+        app.uid = AppUids.SINGLE;
         app.packageName = MACAPK_HOST_PACKAGE;
         app.flags = android.content.pm.ApplicationInfo.FLAG_SYSTEM;
         app.enabled = true;
@@ -6178,9 +6223,10 @@ public final class MacApkPackageManager extends PackageManager {
             // the modern bound-Messenger path instead of the legacy broadcast one.
             pi.versionName = "26.44.00";
             pi.versionCode = PlayServices.VERSION_CODE;   // 264400000, well above 12000000
-            pi.longVersionCode = PlayServices.VERSION_CODE;
+            pi.setLongVersionCode(PlayServices.VERSION_CODE);
             pi.firstInstallTime = pi.lastUpdateTime = macapkInstallTimeMs();
             android.content.pm.ApplicationInfo ai = new android.content.pm.ApplicationInfo();
+            ai.uid = AppUids.SINGLE;
             ai.packageName = GMS_PACKAGE;
             ai.enabled = true;
             ai.flags |= android.content.pm.ApplicationInfo.FLAG_SYSTEM

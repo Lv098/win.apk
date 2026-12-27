@@ -83,6 +83,11 @@ mkdir -p "$CLASSES"
 
 echo "[aosp-views] AOSP's classes from android-all 14"
 unzip -Z1 "$ALL" > "$WORK/all.txt"
+# What aosp-app.jar takes stays out of the closure below: that jar is first on the class path of every
+# JVM with the framework, so a second copy here would never load.
+# shellcheck source=aosp_app_take.sh
+source "$HERE/aosp_app_take.sh"
+aosp_app_take "$WORK/all.txt" | LC_ALL=C sort -u > "$WORK/app-take.txt"
 TAKE='^(android/view/.*|android/widget/.*|com/android/internal/(view|widget|policy)/.*)\.class$'
 # Win.apk's own, kept (see the header). A nested class goes with its outer one.
 # ThreadedRenderer is aosp-graphics.jar's (its outer class only: its nested classes, which
@@ -132,7 +137,7 @@ for round in $(seq 1 30); do
         awk -v have="$WORK/have.txt" 'BEGIN { while ((getline l < have) > 0) h[l] = 1 }
             { o = $0; sub(/[$].*/, "", o); if (o == $0 || h[o ".class"]) print $0 ".class" }' \
         > "$WORK/need.txt" || true
-    grep -xFf "$WORK/need.txt" "$WORK/all.txt" | grep -vE "$KEEP" > "$WORK/more.txt" || true
+    grep -xFf "$WORK/need.txt" "$WORK/all.txt" | grep -vE "$KEEP" | grep -vxFf "$WORK/app-take.txt" > "$WORK/more.txt" || true
     [[ -s "$WORK/more.txt" ]] || break
     extract "$ALL" "$WORK/more.txt"
     echo "[aosp-views]   + $(wc -l < "$WORK/more.txt") classes they need that the framework lacks"

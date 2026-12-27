@@ -102,7 +102,8 @@ aosp_app_take "$WORK/all.txt" > "$WORK/app-take.txt"
 ( cd "$APP_API" && xargs -d '\n' unzip -qo "$ALL" < "$WORK/app-take.txt" )
 
 # A few classes of AOSP's views that Win.apk's own classes name in a declaration, to compile against
-# only, likewise: they ship in aosp-views.jar (build_aosp_views.sh's closure). AccessibilityService's
+# only, likewise: they ship in aosp-views.jar (build_aosp_views.sh's closure), AssistStructure in
+# aosp-app.jar. AccessibilityService's
 # Callbacks and IAccessibilityServiceClientWrapper and InputManager's KeyboardBacklightListener are
 # there because AOSP's classes name them: reflection on those builds every type their members name
 # (ReflectScan.java).
@@ -112,7 +113,8 @@ mkdir -p "$VIEWS_API"
 VIEWS_API_RE='^(android/accessibilityservice/(IAccessibilityServiceClient|IAccessibilityServiceConnection)'
 VIEWS_API_RE+='|com/android/internal/inputmethod/(IAccessibilityInputMethodSessionCallback|IAccessibilityInputMethodSession'
 VIEWS_API_RE+='|IRemoteAccessibilityInputConnection|RemoteAccessibilityInputConnection|CancellationGroup)'
-VIEWS_API_RE+='|android/hardware/input/KeyboardBacklightState)([$].*)?\.class$'
+VIEWS_API_RE+='|android/hardware/input/(KeyboardBacklightState|HostUsiVersion)|android/app/assist/AssistStructure'
+VIEWS_API_RE+='|android/view/inputmethod/InlineSuggestions(Request|Response))([$].*)?\.class$'
 grep -E "$VIEWS_API_RE" \
     "$WORK/all.txt" > "$WORK/views-api.txt"
 ( cd "$VIEWS_API" && xargs -d '\n' unzip -qo "$ALL" < "$WORK/views-api.txt" )

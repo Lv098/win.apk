@@ -20,6 +20,7 @@ package com.macapk.loader;
 
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.content.pm.PackageItemInfo;
 import android.content.pm.ProviderInfo;
 import android.content.pm.ServiceInfo;
@@ -172,6 +173,33 @@ final class AospManifest {
         List<android.content.pm.PermissionGroupInfo> out = new ArrayList<>(permissionGroups.size());
         for (com.android.server.pm.pkg.component.ParsedPermissionGroup g : permissionGroups) {
             out.add(com.android.server.pm.parsing.PackageInfoUtils.generatePermissionGroupInfo(g, flags));
+        }
+        return out;
+    }
+
+    /** The <property> of this name of the application, or of the component of this class name; null when
+     *  it declares none. */
+    PackageManager.Property property(String name, String className) {
+        if (className == null) return pkg.getProperties().get(name);
+        for (Map<String, ? extends ParsedComponent> kind : java.util.Arrays.asList(activities, receivers, services,
+                providers)) {
+            ParsedComponent c = kind.get(className);
+            if (c != null) return c.getProperties().get(name);
+        }
+        return null;
+    }
+
+    /** That property wherever elements of a kind declare it (PackageManager's TYPE_APPLICATION...). */
+    List<PackageManager.Property> properties(String name, int kind) {
+        List<PackageManager.Property> out = new ArrayList<>();
+        if (kind == PackageManager.TYPE_APPLICATION) {
+            if (pkg.getProperties().get(name) != null) out.add(pkg.getProperties().get(name));
+            return out;
+        }
+        for (ParsedComponent c : kind == PackageManager.TYPE_ACTIVITY ? pkg.getActivities()
+                : kind == PackageManager.TYPE_RECEIVER ? pkg.getReceivers()
+                : kind == PackageManager.TYPE_SERVICE ? pkg.getServices() : pkg.getProviders()) {
+            if (c.getProperties().get(name) != null) out.add(c.getProperties().get(name));
         }
         return out;
     }

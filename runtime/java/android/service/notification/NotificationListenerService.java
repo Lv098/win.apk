@@ -265,6 +265,20 @@ public abstract class NotificationListenerService extends android.app.Service {
         /** AOSP: -1000 (0xfffffc18), meaning "no lockscreen override". NOT -1. */
         public static final int VISIBILITY_NO_OVERRIDE = -1000;
 
+        /** @hide AOSP importanceToString (NotificationChannel.toString). */
+        public static String importanceToString(int importance) {
+            switch (importance) {
+                case -1000: return "UNSPECIFIED";
+                case 0: return "NONE";
+                case 1: return "MIN";
+                case 2: return "LOW";
+                case 3: return "DEFAULT";
+                case 4:
+                case 5: return "HIGH";
+                default: return "UNKNOWN(" + importance + ")";
+            }
+        }
+
         private String mKey;
         private int mRank = -1;
         private boolean mIsAmbient;

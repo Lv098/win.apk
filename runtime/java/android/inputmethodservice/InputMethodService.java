@@ -1046,15 +1046,16 @@ public class InputMethodService extends AbstractInputMethodService {
     }
 
     // ---------------------------------------------------------------------
-    // Inline suggestions.
-    //
-    // ⚠ GAP THIS LANE CANNOT CLOSE: onCreateInlineSuggestionsRequest(Bundle)
-    // and onInlineSuggestionsResponse(InlineSuggestionsResponse) need
-    // android.view.inputmethod.InlineSuggestionsRequest / -Response, which this
-    // tree does not ship and which live in a package this lane does not own.
-    // Both are trivial in AOSP (`return null;` / `return false;`), so they land
-    // the moment those two Parcelables exist.
+    // Inline suggestions: an IME that offers none, unless it says otherwise.
     // ---------------------------------------------------------------------
+
+    public android.view.inputmethod.InlineSuggestionsRequest onCreateInlineSuggestionsRequest(Bundle uiExtras) {
+        return null;
+    }
+
+    public boolean onInlineSuggestionsResponse(android.view.inputmethod.InlineSuggestionsResponse response) {
+        return false;
+    }
 
     // ---------------------------------------------------------------------
     // Misc

@@ -40,13 +40,6 @@ public class DevicePolicyManager {
     // permission-gated (rather than owner-gated) exception is
     // getPasswordComplexity, handled at its own site.
     //
-    // Two members of the AOSP surface are absent and cannot be added from this
-    // lane -- both need a TYPE that does not exist in this tree:
-    //   * bindDeviceAdminServiceAsUser(..., Context.BindServiceFlags, ...)
-    //     needs android.content.Context.BindServiceFlags (android.content lane).
-    //     The int-flags overload IS present.
-    //   * generateKeyPair(...) returns android.security.AttestedKeyPair
-    //     (android.security lane).
     // ================================================================
 
     public static final int PASSWORD_QUALITY_UNSPECIFIED = 0;
@@ -199,6 +192,9 @@ public class DevicePolicyManager {
     /** @hide (used by Google Play services): the device owner's package; none here. */
     public String getDeviceOwner() { return null; }
     public boolean isProfileOwnerApp(String packageName) { return false; }
+    /** AOSP (@hide), for CalendarContract.startViewCalendarEventInManagedProfile: false, no managed profile. */
+    public boolean startViewCalendarEventInManagedProfile(long eventId, long start, long end, boolean allDay,
+            int flags) { return false; }
     // @hide/@SystemApi getProfileOwner(): the profile owner component of the
     // calling user's profile, or null if none. Mac.apk models a single
     // UNMANAGED user (isProfileOwnerApp/isDeviceOwnerApp both report false), so
@@ -282,6 +278,17 @@ public class DevicePolicyManager {
 
     public void addUserRestrictionGlobally(String name0) {
         throw notAdmin("addUserRestrictionGlobally");
+    }
+
+    public android.security.AttestedKeyPair generateKeyPair(android.content.ComponentName admin, String algorithm,
+            android.security.keystore.KeyGenParameterSpec keySpec, int idAttestationFlags) {
+        throw notAdmin("generateKeyPair");
+    }
+
+    public boolean bindDeviceAdminServiceAsUser(android.content.ComponentName admin,
+            android.content.Intent serviceIntent, android.content.ServiceConnection conn,
+            android.content.Context.BindServiceFlags flags, android.os.UserHandle targetUser) {
+        throw notAdmin("bindDeviceAdminServiceAsUser");
     }
 
     public boolean bindDeviceAdminServiceAsUser(android.content.ComponentName componentName0, android.content.Intent intent1, android.content.ServiceConnection serviceConnection2, int value3, android.os.UserHandle userHandle4) {
