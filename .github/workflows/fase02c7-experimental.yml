@@ -29,7 +29,7 @@ jobs:
             boost:p
 
       - name: Aplicar el patch de Bunker (sin cambios)
-        run: git apply winapk/winapk-nier.patch
+        run: git apply patches/winapk-nier.patch
 
       - name: Aplicar la propuesta experimental (Fase 02C.5/02C.6, solo opcion B)
         run: git apply patches/propuesta_readback_v2.diff
@@ -48,7 +48,7 @@ jobs:
         run: |
           cmake -S windows -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++ \
             -DWINAPK_JNI_INCLUDE="$(cygpath -u "$JAVA_HOME")/include" -DWINAPK_ARM64_JIT=ON \
-            -DWINAPK_VERSION="fase02c6-experimental"
+            -DWINAPK_VERSION="0.1.0-fase02c6-experimental"
           cmake --build build
 
       - name: Stage (sin instalador, sin publicar release)
