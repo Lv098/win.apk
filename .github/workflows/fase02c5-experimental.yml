@@ -1,0 +1,80 @@
+name: Build experimental runtime (readback throttle, Fase 02C.5/02C.6)
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 640f38f06c4934664767abc365a43b3c6bd7dea3   # commit exacto, Lunar Tear v1.4
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANG64
+          update: true
+          install: unzip zip git curl
+          pacboy: clang:p cmake:p ninja:p nasm:p boost:p python:p
+
+      - uses: actions/cache@v6
+        with:
+          path: thirdparty/aosp-hwui/src
+          key: aosp-hwui-src-${{ hashFiles('windows/hwui_build/fetch.sh', 'windows/hwui_build/patch_src.py') }}
+
+      - uses: actions/cache@v6
+        with:
+          path: thirdparty/angle-win
+          key: angle-${{ hashFiles('windows/scripts/fetch_angle.sh') }}
+
+      - uses: actions/cache@v6
+        with:
+          path: thirdparty/aosp-gfx
+          key: aosp-gfx-${{ hashFiles('windows/test/aospgfx/fetch.sh') }}
+
+      - uses: actions/cache@v6
+        with:
+          path: thirdparty/apkeep
+          key: apkeep-${{ hashFiles('windows/scripts/fetch_apkeep.sh', 'windows/scripts/apkeep-patches/**') }}
+
+      - name: Construir la DLL de graficos (igual que el workflow oficial)
+        run: |
+          windows/hwui_build/fetch.sh "$PWD/thirdparty/aosp-hwui"
+          windows/hwui_build/build.sh "$PWD/thirdparty/aosp-hwui" release
+
+      - name: Aplicar el patch de Bunker (sin cambios)
+        run: git apply winapk/winapk-nier.patch
+
+      - name: Aplicar la propuesta experimental (Fase 02C.5/02C.6, solo opcion B)
+        run: git apply patches/propuesta_readback_v2.diff
+
+      - name: Build (un unico binario, ambos modos conviven en el)
+        run: |
+          cmake -S windows -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_CXX_COMPILER=clang++ \
+                -DWINAPK_JNI_INCLUDE="$(cygpath -u "$JAVA_HOME")/include" \
+                -DWINAPK_ARM64_JIT=ON -DWINAPK_VERSION=fase02c6-experimental
+          cmake --build build
+
+      - name: Empaquetar solo lo necesario
+        run: windows/scripts/stage_runtime.sh build Win.apk
+
+      - name: Calcular hashes de los binarios (SHA-256)
+        run: |
+          cd Win.apk
+          sha256sum $(find . -type f \( -name "*.exe" -o -name "*.dll" \)) > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: winapk-runtime-fase02c6
+          path: |
+            Win.apk/
+          retention-days: 14
