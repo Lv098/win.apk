@@ -9,6 +9,10 @@ jobs:
       run:
         shell: msys2 {0}
     steps:
+      - name: Configurar finales de linea
+        shell: pwsh
+        run: git config --global core.autocrlf false
+
       - name: Checkout control (parches, scripts, este workflow)
         uses: actions/checkout@v4
         with:
@@ -20,6 +24,11 @@ jobs:
           repository: israel2176/win.apk
           ref: 640f38f06c4934664767abc365a43b3c6bd7dea3
           path: src
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
 
       - uses: msys2/setup-msys2@v2
         with:
@@ -43,6 +52,22 @@ jobs:
           test -f scripts/build_framework_res.sh
           test -f windows/CMakeLists.txt
           echo "OK: todos los archivos requeridos estan presentes"
+
+      - name: Verificar commit exacto, core.autocrlf y finales de linea reales
+        working-directory: src
+        run: |
+          set -euo pipefail
+          echo "--- commit exacto ---"
+          git rev-parse HEAD
+          echo "--- core.autocrlf efectivo ---"
+          git config --global core.autocrlf || echo "(sin valor global)"
+          git config core.autocrlf || echo "(sin valor local, usa el heredado)"
+          echo "--- finales de linea reales en los archivos que vamos a parchar ---"
+          git ls-files --eol -- windows/host/native_cocoa.cpp windows/host/native_media_video.cpp
+          echo "--- atributos de git que pudieran aplicar a esos archivos ---"
+          git check-attr -a -- windows/host/native_cocoa.cpp windows/host/native_media_video.cpp
+          echo "--- todos los .gitattributes del repositorio ---"
+          find . -iname ".gitattributes" -not -path "./.git/*"
 
       - name: Comprobar el patch de Bunker antes de aplicarlo (git apply --check)
         working-directory: src
@@ -76,3 +101,12 @@ jobs:
           cmake --version
           ninja --version
           git --version
+
+      - name: Configurar CMake (solo configuracion, sin compilar nada)
+        working-directory: src
+        run: |
+          set -euo pipefail
+          cmake -S windows -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++ \
+            -DWINAPK_JNI_INCLUDE="$(cygpath -u "$JAVA_HOME")/include" -DWINAPK_ARM64_JIT=ON \
+            -DWINAPK_VERSION="0.1.0-fase02c6-experimental"
+          echo "OK: cmake configuro sin errores (no se compilo nada, falta 'cmake --build')"
