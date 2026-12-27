@@ -54,6 +54,7 @@
 081-hot-exceptions
 084-class-init
 090-loop-formation
+092-locale
 093-serialization
 094-pattern
 095-switch-MAX_INT
