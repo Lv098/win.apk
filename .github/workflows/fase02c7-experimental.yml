@@ -94,7 +94,7 @@ jobs:
           cmake -S windows -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++ \
             -DWINAPK_JNI_INCLUDE="$(cygpath -u "$JAVA_HOME")/include" -DWINAPK_ARM64_JIT=ON \
             -DWINAPK_VERSION="0.1.0-fase02c6-experimental"
-          cmake --build build
+          cmake --build build --target winapk-runtime --target winapk-aot --target winapk-launcher
 
       - name: Espacio libre despues de compilar
         run: df -h .
