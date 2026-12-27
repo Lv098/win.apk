@@ -1,0 +1,78 @@
+name: Prevalidar runtime experimental (sin compilar, Fase 02C.5/02C.6)
+on: workflow_dispatch
+
+jobs:
+  prevalidate:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Checkout control (parches, scripts, este workflow)
+        uses: actions/checkout@v4
+        with:
+          path: control
+
+      - name: Checkout win.apk en el commit exacto de Lunar Tear v1.4
+        uses: actions/checkout@v4
+        with:
+          repository: israel2176/win.apk
+          ref: 640f38f06c4934664767abc365a43b3c6bd7dea3
+          path: src
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANG64
+          update: true
+          install: unzip zip git
+
+      - name: Verificar que todo lo requerido existe
+        working-directory: src
+        run: |
+          set -euo pipefail
+          test -f ../control/patches/winapk-nier.patch
+          test -f ../control/patches/propuesta_readback_v2.diff
+          test -f ../control/patches/smoke_test.sh
+          test -f windows/scripts/stage_runtime.sh
+          test -f windows/scripts/fetch_angle.sh
+          test -f windows/scripts/fetch_webview2.sh
+          test -f windows/scripts/build_java.sh
+          test -f windows/scripts/stage_clang.sh
+          test -f windows/scripts/build_framework_res.sh
+          test -f scripts/build_framework_res.sh
+          test -f windows/CMakeLists.txt
+          echo "OK: todos los archivos requeridos estan presentes"
+
+      - name: Comprobar el patch de Bunker antes de aplicarlo (git apply --check)
+        working-directory: src
+        run: git apply --check ../control/patches/winapk-nier.patch
+
+      - name: Aplicar el patch de Bunker (sin cambios)
+        working-directory: src
+        run: git apply ../control/patches/winapk-nier.patch
+
+      - name: Comprobar la propuesta experimental antes de aplicarla (git apply --check)
+        working-directory: src
+        run: git apply --check ../control/patches/propuesta_readback_v2.diff
+
+      - name: Aplicar la propuesta experimental (Fase 02C.5/02C.6, solo opcion B)
+        working-directory: src
+        run: git apply ../control/patches/propuesta_readback_v2.diff
+
+      - name: Confirmar que ambos parches quedaron aplicados
+        working-directory: src
+        run: |
+          set -euo pipefail
+          grep -q "backup_readback_due" windows/host/native_cocoa.cpp
+          echo "OK: backup_readback_due() presente en native_cocoa.cpp"
+
+      - name: Espacio libre en el runner
+        run: df -h .
+
+      - name: Version de las herramientas disponibles
+        run: |
+          clang++ --version
+          cmake --version
+          ninja --version
+          git --version
