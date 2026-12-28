@@ -1,0 +1,173 @@
+diff --git a/windows/src/bionic/bionic_internal.h b/windows/src/bionic/bionic_internal.h
+index 7f262d2a..928d1bc1 100644
+--- a/windows/src/bionic/bionic_internal.h
++++ b/windows/src/bionic/bionic_internal.h
+@@ -116,6 +116,14 @@ std::string format_va(const char* fmt, SysVVaList* va);
+ // mapped under the android root; see paths.cpp).
+ std::wstring host_path(const char* guest_path);
+ 
++// paths.cpp, Fase 02D.5: true, with the guest's errno already set to ENOENT,
++// for an exact family of /sys paths this port never backs with a real file
++// (WINAPK_SKIP_DEAD_SYS_PATHS=1 only; always false otherwise, so callers that
++// do not check it are unaffected). Call only from a query or read-only path
++// (stat, access, a read-only open or fopen) -- never where the guest might
++// create, write, rename or delete.
++bool dead_sys_path_enoent(const char* guest_path);
++
+ // cacerts.cpp: the host directory that answers Android's system CA store
+ // (/system/etc/security/cacerts), built from the roots Windows trusts on the
+ // first call; empty when it is turned off or could not be built.
+diff --git a/windows/src/bionic/paths.cpp b/windows/src/bionic/paths.cpp
+index d6d97767..568f3701 100644
+--- a/windows/src/bionic/paths.cpp
++++ b/windows/src/bionic/paths.cpp
+@@ -22,7 +22,10 @@
+ 
+ #include "bionic_internal.h"
+ 
++#include <atomic>
++#include <cstdint>
+ #include <cstdio>
++#include <cstdlib>
+ #include <cstring>
+ #include <mutex>
+ #include <string>
+@@ -54,6 +57,58 @@ std::wstring trimmed(std::wstring w) {
+ 
+ bool starts_with(const char* s, const char* prefix) { return std::strncmp(s, prefix, std::strlen(prefix)) == 0; }
+ 
++// WINAPK_SKIP_DEAD_SYS_PATHS=1 (off by default, Fase 02D.4/02D.5):
++// "/sys/devices/system/cpu/cpu<N>/cpu_capacity" never exists in this port's
++// data (confirmed directly against the install, Fase 02D.6 below) -- nothing
++// special-cases it either, so every guest query for it still pays a full path
++// translation plus a real Windows call against a six-component path under the
++// android root (measured: ~43,700 such calls in under a minute of combat,
++// 100% misses). This is an exact, narrow match on that one literal family of
++// paths; nothing else under /sys is touched (other /sys attributes this port
++// does carry real files for, such as online/topology/cpufreq, are untouched
++// by this check and keep going through the normal path), and this helper is
++// read by query/read call sites only (stat, access, a read-only open or fopen) --
++// never by anything that could create, write, rename or delete, so there is
++// no shared "dummy" file for two callers to race on (Fase 02D.5 review).
++//
++// Precondition this correctness relies on: nothing ever creates a real file
++// at this exact path family during a normal session. Checked directly against
++// the install's own android root (2026-12-28, Fase 02D.6): every cpuN/ there
++// does carry real files for other attributes (online, topology/, cpufreq/ --
++// this port's data has a real, if partial, /sys/.../cpu tree on disk; it is
++// not that nothing under /sys exists), but no cpu_capacity anywhere. If a
++// future asset update or port change ever adds one, WINAPK_SKIP_DEAD_SYS_PATHS
++// must not be set until this check is revisited; left unset (the default),
++// nothing here changes behaviour at all.
++std::atomic<uint64_t> g_dead_sys_path_hits{0};
++bool skip_dead_sys_paths_on() {
++    static const bool on = [] {
++        const char* e = std::getenv("WINAPK_SKIP_DEAD_SYS_PATHS");
++        if (!(e && std::strcmp(e, "1") == 0)) return false;  // exact match, not just e[0]
++        // One summary line at exit, not one per call (02D.5's own "no
++        // registros por cada consulta"): cheap, enough to confirm whether
++        // this ever did anything in a given session.
++        std::atexit([] {
++            const uint64_t n = g_dead_sys_path_hits.load(std::memory_order_relaxed);
++            if (n) std::fprintf(stderr, "[win.apk] skipped %llu dead /sys lookup(s) (WINAPK_SKIP_DEAD_SYS_PATHS)\n",
++                                 static_cast<unsigned long long>(n));
++        });
++        return true;
++    }();
++    return on;
++}
++bool is_dead_cpu_capacity_path(const char* p) {
++    static const char kPrefix[] = "/sys/devices/system/cpu/cpu";
++    static const size_t kPrefixLen = sizeof(kPrefix) - 1;
++    static const char kSuffix[] = "/cpu_capacity";
++    if (!p || std::strncmp(p, kPrefix, kPrefixLen) != 0) return false;
++    size_t i = kPrefixLen;
++    const size_t digits_start = i;
++    while (p[i] >= '0' && p[i] <= '9') ++i;
++    if (i == digits_start) return false;  // "cpu" must be followed by at least one digit
++    return std::strcmp(p + i, kSuffix) == 0;
++}
++
+ // What follows Android's CA store directory in `p` ("" or "/<name>"), or null
+ // when `p` is not in it.
+ const char* cacerts_rest(const char* p) {
+@@ -66,6 +121,19 @@ const char* cacerts_rest(const char* p) {
+ 
+ }  // namespace
+ 
++// Fase 02D.5: true, with the guest's errno already set to ENOENT, for the
++// exact /sys/.../cpu_capacity family this port can never back with a real
++// file (always false unless WINAPK_SKIP_DEAD_SYS_PATHS=1). Call this only
++// from a query or read-only path (stat, access, a read-only open/fopen) --
++// never where the guest might create, write, rename or delete -- so a write
++// path is always left exactly as it was, untouched by this check.
++bool dead_sys_path_enoent(const char* path) {
++    if (!skip_dead_sys_paths_on() || !is_dead_cpu_capacity_path(path)) return false;
++    g_dead_sys_path_hits.fetch_add(1, std::memory_order_relaxed);
++    *guest_errno() = kENOENT;
++    return true;
++}
++
+ std::wstring host_path_of(const char* p);
+ 
+ // WINAPK_PATH_TRACE=1: every guest path, what it maps to, and whether that exists.
+diff --git a/windows/src/bionic/stdio.cpp b/windows/src/bionic/stdio.cpp
+index dcd5aa5b..fa959418 100644
+--- a/windows/src/bionic/stdio.cpp
++++ b/windows/src/bionic/stdio.cpp
+@@ -193,6 +193,14 @@ bool at_path(int dirfd, const char* path, std::string* out) {
+ WINAPK_GUEST_ABI int g_open(const char* path, int flags, unsigned mode) {
+     if (is_random_device(path)) return fd_install(std::make_shared<RandomDevice>());
+     if (is_proc_maps(path)) return open_temp_with(proc_maps_text());
++    // Fase 02D.5: only a checked-safe read takes this shortcut -- an explicit
++    // deny-list of every flag that could create, write, truncate, append or
++    // (via O_EXCL with O_CREAT) change what exists on disk. Anything outside
++    // plain read-only access (including a flag this list does not yet name)
++    // keeps going through host_path() and the real Windows call, exactly as
++    // before -- this never widens, only narrows, what gets the shortcut.
++    constexpr int kAnyWrite = kOWrOnly | kORdWr | kOCreat | kOTrunc | kOAppend | kOExcl;
++    if ((flags & kAnyWrite) == 0 && dead_sys_path_enoent(path)) return -1;
+     const std::wstring w = host_path(path);
+     // Linux opens a directory read-only without O_DIRECTORY too (O_PATH or
+     // plain O_RDONLY, then fstat or fdopendir); _wopen would refuse it.
+@@ -567,6 +575,7 @@ int slow_stat(const std::wstring& w, GuestStat* g) {
+ 
+ WINAPK_GUEST_ABI int g_stat(const char* path, GuestStat* g) {
+     stat_log(path);
++    if (dead_sys_path_enoent(path)) return -1;
+     const std::wstring w = host_path(path);
+     const int mode = fast_stat_mode();
+     if (mode == 1) {
+@@ -760,6 +769,7 @@ WINAPK_GUEST_ABI int g_fstatat(int dirfd, const char* path, GuestStat* g, int fl
+     return at_path(dirfd, path, &p) ? g_stat(p.c_str(), g) : -1;
+ }
+ WINAPK_GUEST_ABI int g_access(const char* path, int mode) {
++    if (dead_sys_path_enoent(path)) return -1;
+     // _waccess knows no X_OK (1); anything readable counts.
+     return _waccess(host_path(path).c_str(), mode & 6) < 0 ? fail_crt() : 0;
+ }
+@@ -1116,8 +1126,24 @@ FILE* open_random_stream() {
+     std::rewind(f);
+     return f;
+ }
++// Fase 02D.5: an explicit allow-list, not a scan for what to reject -- only
++// "r" or "rb" (crt_mode() also accepts and ignores a trailing/embedded 'e',
++// the close-on-exec marker, so that alone does not disqualify a mode).
++// Anything else -- "r+", "w", "a", or a mode this list does not name -- is
++// left to go through fopen's real path unchanged.
++bool fopen_mode_is_read_only(const char* mode) {
++    char stripped[4] = {};
++    size_t n = 0;
++    for (const char* c = mode; c && *c; ++c) {
++        if (*c == 'e') continue;
++        if (n >= sizeof(stripped) - 1) return false;  // longer than any read-only mode this names
++        stripped[n++] = *c;
++    }
++    return std::strcmp(stripped, "r") == 0 || std::strcmp(stripped, "rb") == 0;
++}
+ WINAPK_GUEST_ABI FILE* g_fopen(const char* path, const char* mode) {
+     if (is_random_device(path)) return open_random_stream();
++    if (fopen_mode_is_read_only(mode) && dead_sys_path_enoent(path)) return nullptr;
+     if (is_proc_maps(path)) {
+         const int fd = open_temp_with(proc_maps_text());
+         if (fd < 0) return nullptr;
